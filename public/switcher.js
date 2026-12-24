@@ -468,13 +468,13 @@
     }
     // 육각 눈꽃: 가지 6개 + 가지마다 작은 곁가지 2개
     function drawSnowflake(f) {
-      const size = f.r * 2.6
+      const size = f.r * 2.08 // 처음(2.6)보다 20% 작게
       ctx.save()
       ctx.translate(f.x, f.y)
       ctx.rotate(f.spin)
       ctx.globalAlpha = Math.min(1, f.alpha + 0.1)
       ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = Math.max(0.8, f.r * 0.32)
+      ctx.lineWidth = Math.max(0.7, f.r * 0.26)
       ctx.lineCap = 'round'
       ctx.beginPath()
       for (let k = 0; k < 6; k++) {
@@ -491,7 +491,7 @@
     }
     // 매화 꽃잎: 다섯 잎 꽃 모양 + 노란 꽃술
     function drawBlossom(f) {
-      const size = f.r * 1.5
+      const size = f.r * 1.2 // 처음(1.5)보다 20% 작게
       ctx.save()
       ctx.translate(f.x, f.y)
       ctx.rotate(f.spin)
@@ -516,8 +516,10 @@
       canvas.width = w * dpr
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      // 화면 넓이에 맞춰 개수 (눈 최대 110개, 눈꽃 60개, 꽃잎 45개)
-      const count = kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(60, Math.round(w / 22)) : Math.min(45, Math.round(w / 28))
+      // 화면 넓이에 맞춰 개수 (눈 최대 110개, 눈꽃 42개, 꽃잎 32개)
+      // 눈꽃·꽃잎은 처음(눈꽃 ÷22·최대 60, 꽃잎 ÷28·최대 45)보다 30% 적게
+      const count =
+        kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(42, Math.round((w / 22) * 0.7)) : Math.min(32, Math.round((w / 28) * 0.7))
       parts = Array.from({ length: count }, () => newFlake(true))
     }
     let last = performance.now()
