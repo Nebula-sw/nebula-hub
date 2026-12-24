@@ -79,6 +79,7 @@
 - 사이트가 `window.nebulaTheme.seasonalPalettes = { christmas: 'id', newyear: 'id' }` 를 주면 그 색 테마를 씌움 (로아: `christmas`, `newyear`). 원래 고른 색 테마는 그대로 저장돼 있어서 기간이 끝나거나 끄면 돌아감
 - [테마] 창의 [켜기 / 끄기]. 끄기는 모든 사이트 공통, 시즌마다 따로 (쿠키 `nebula-season` = 끈 시즌 id → 크리스마스를 꺼도 신년은 켜짐)
 - `<html data-season="christmas|newyear">` 가 붙으니 사이트가 추가 장식을 할 수도 있음. 미리 보기: 주소 뒤에 `?season=newyear`
+- 신년 시안 미리 보기(날짜로는 안 켜짐): `?season=newyear-fireworks`(불꽃놀이) · `?season=newyear-sunrise`(해돋이) · `?season=newyear-hanbok`(색동·정미년)
 - 기간·시즌 추가: `switcher.js` 의 `SEASONS`
 
 ### 공용 알림창

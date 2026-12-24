@@ -358,13 +358,46 @@
       effect: 'confetti', // 금색 반짝이 꽃가루
       stripe: 'linear-gradient(90deg, #a8741a, #f5c94a, #fff1bf, #f5c94a, #a8741a)',
     },
+    // ── 신년 시안 (preview: 날짜로는 안 켜지고 ?season=id 로만 미리 보기) ──
+    {
+      id: 'newyear-fireworks',
+      label: '신년 (불꽃놀이)',
+      icon: '🎆',
+      from: '01-01',
+      to: '01-07',
+      preview: true,
+      effect: 'fireworks', // 밤하늘에 불꽃이 올라가서 터짐
+      stripe: 'linear-gradient(90deg, #f5c94a, #ff6b8b, #7cc8ff, #b48cff, #f5c94a)',
+    },
+    {
+      id: 'newyear-sunrise',
+      label: '신년 (해돋이)',
+      icon: '🌅',
+      from: '01-01',
+      to: '01-07',
+      preview: true,
+      effect: 'sunrise', // 화면 아래에서 첫 해가 떠오르는 빛 + 위로 떠오르는 따뜻한 빛 알갱이
+      stripe: 'linear-gradient(90deg, #ff8a3d, #ffc861, #fff0c2, #ffc861, #ff6f61)',
+    },
+    {
+      id: 'newyear-hanbok',
+      label: '신년 (색동·정미년)',
+      icon: '🐑',
+      from: '01-01',
+      to: '01-07',
+      preview: true,
+      effect: 'petals', // 매화 꽃잎이 흩날림
+      // 색동 저고리 줄무늬 (빨강·노랑·초록·파랑·분홍·흰색)
+      stripe:
+        'repeating-linear-gradient(90deg, #d8323f 0 14px, #f4c430 14px 28px, #2e9b5a 28px 42px, #2f6fd1 42px 56px, #f08db4 56px 70px, #f6f2e8 70px 84px)',
+    },
   ]
   const forcedSeason = new URLSearchParams(location.search).get('season')
   function findSeason() {
     if (forcedSeason) return SEASONS.find((s) => s.id === forcedSeason) || null
     // 한국 시간 기준 오늘 "MM-DD" (sv-SE 형식 = YYYY-MM-DD)
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5)
-    return SEASONS.find((s) => today >= s.from && today <= s.to) || null
+    return SEASONS.find((s) => !s.preview && today >= s.from && today <= s.to) || null
   }
   let season = findSeason()
   function seasonOn() {
@@ -414,7 +447,11 @@
   }
 
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
-  //   snow = 하얀 눈송이가 흔들리며 내림 / confetti = 금색·흰색 반짝이 조각이 빙글빙글 돌며 내림
+  //   snow      = 하얀 눈송이가 흔들리며 내림
+  //   confetti  = 금색·흰색 반짝이 조각이 빙글빙글 돌며 내림
+  //   fireworks = 불꽃이 아래에서 올라가 터지고, 불티가 중력으로 떨어지며 사라짐
+  //   sunrise   = 화면 아래쪽이 해 뜨는 색으로 은은하게 밝아졌다 어두워짐 + 따뜻한 빛 알갱이가 위로 떠오름
+  //   petals    = 분홍·흰 매화 꽃잎(다섯 잎)이 돌면서 흩날림
   let fxCanvas = null
   let fxKind = null
   function seasonEffect(kind) {
@@ -429,10 +466,36 @@
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482000'
     document.body.appendChild(canvas)
     const ctx = canvas.getContext('2d')
+    const rand = (a, b) => a + Math.random() * (b - a)
+    const pick = (list) => list[Math.floor(Math.random() * list.length)]
     const GOLDS = ['#f5c94a', '#ffe08a', '#fff4cf', '#e0a82e', '#ffffff']
+    const FIREWORK_COLORS = ['#ffd166', '#ff6b8b', '#7cc8ff', '#b48cff', '#7dffb0', '#ffffff']
+    const PETAL_COLORS = ['#ffc2d6', '#ffd9e6', '#ffe9f0', '#ffffff', '#f7a8c4']
     let w = 0
     let h = 0
     let parts = []
+    let t = 0 // 흐른 시간 (프레임 단위)
+    let nextRocket = 0
+
+    // 떨어지는 조각(눈·꽃가루·꽃잎) 하나
+    function newFaller(anywhere) {
+      const r = rand(1, 3.4)
+      return {
+        x: Math.random() * w,
+        y: anywhere ? Math.random() * h : -10,
+        r,
+        speed: kind === 'snow' ? 0.3 + r * 0.25 : kind === 'petals' ? 0.35 + r * 0.18 : 0.5 + r * 0.3,
+        drift: Math.random() * Math.PI * 2,
+        alpha: 0.35 + r * 0.17,
+        color: pick(kind === 'petals' ? PETAL_COLORS : GOLDS),
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: rand(-0.06, 0.06),
+      }
+    }
+    // 해돋이 빛 알갱이 하나 (아래에서 위로)
+    function newMote(anywhere) {
+      return { x: Math.random() * w, y: anywhere ? rand(h * 0.3, h) : h + 5, r: rand(0.8, 2.2), speed: rand(0.15, 0.45), drift: Math.random() * 6, life: rand(0.4, 1) }
+    }
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       w = innerWidth
@@ -440,52 +503,153 @@
       canvas.width = w * dpr
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      // 화면 넓이에 맞춰 개수 (눈 최대 110개, 꽃가루는 조금 적게 최대 70개)
-      const count = kind === 'snow' ? Math.min(110, Math.round(w / 14)) : Math.min(70, Math.round(w / 20))
-      parts = Array.from({ length: count }, () => newPart(true))
+      if (kind === 'snow') parts = Array.from({ length: Math.min(110, Math.round(w / 14)) }, () => newFaller(true))
+      else if (kind === 'confetti') parts = Array.from({ length: Math.min(70, Math.round(w / 20)) }, () => newFaller(true))
+      else if (kind === 'petals') parts = Array.from({ length: Math.min(45, Math.round(w / 28)) }, () => newFaller(true))
+      else if (kind === 'sunrise') parts = Array.from({ length: Math.min(50, Math.round(w / 26)) }, () => newMote(true))
+      else parts = []
     }
-    function newPart(anywhere) {
-      const r = 1 + Math.random() * 2.4 // 크기: 클수록 빠르고 진하게
-      return {
-        x: Math.random() * w,
-        y: anywhere ? Math.random() * h : -8,
-        r,
-        speed: kind === 'snow' ? 0.3 + r * 0.25 : 0.5 + r * 0.3,
-        drift: Math.random() * Math.PI * 2,
-        alpha: 0.35 + r * 0.17,
-        color: GOLDS[Math.floor(Math.random() * GOLDS.length)],
-        spin: Math.random() * Math.PI * 2,
-        spinSpeed: (Math.random() - 0.5) * 0.12,
+    // 불꽃 하나 쏘기: 아래에서 올라가는 로켓
+    function launch() {
+      parts.push({ type: 'rocket', x: rand(w * 0.15, w * 0.85), y: h + 10, vy: -rand(7, 9.5) * (h / 900 + 0.35), vx: rand(-0.6, 0.6), color: pick(FIREWORK_COLORS) })
+    }
+    let pending = [] // 이번 프레임에 터져서 새로 생긴 불티 (목록을 거르는 도중이라 따로 모았다가 합침)
+    function burst(x, y, color) {
+      const n = Math.round(rand(46, 70))
+      const power = rand(2.2, 3.6)
+      for (let k = 0; k < n; k++) {
+        const a = (Math.PI * 2 * k) / n + rand(-0.05, 0.05)
+        const v = power * rand(0.55, 1)
+        pending.push({ type: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: rand(0.010, 0.016), color: Math.random() < 0.15 ? '#ffffff' : color })
       }
     }
+    // 매화 꽃잎: 다섯 잎 꽃 모양
+    function drawBlossom(f) {
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.15)
+      ctx.fillStyle = f.color
+      const size = f.r * 1.5
+      for (let k = 0; k < 5; k++) {
+        ctx.rotate((Math.PI * 2) / 5)
+        ctx.beginPath()
+        ctx.ellipse(0, -size, size * 0.62, size, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = '#f4c430' // 꽃술
+      ctx.beginPath()
+      ctx.arc(0, 0, size * 0.35, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+
     let last = performance.now()
     function frame(now) {
       if (canvas !== fxCanvas) return // 꺼졌거나 다른 효과로 바뀌었으면 멈춤
       const dt = Math.min((now - last) / 16.7, 3) // 60fps 기준 1
       last = now
+      t += dt
       ctx.clearRect(0, 0, w, h)
-      for (const f of parts) {
-        f.drift += 0.012 * dt
-        f.y += f.speed * dt
-        f.x += Math.sin(f.drift) * 0.35 * dt
-        if (f.y > h + 8) Object.assign(f, newPart(false))
-        if (kind === 'snow') {
-          ctx.beginPath()
-          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
-          ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
-          ctx.fill()
-        } else {
-          // 꽃가루: 납작한 직사각형이 돌면서(가로 폭이 cos로 줄었다 늘었다) 반짝이는 느낌
-          f.spin += f.spinSpeed * dt
-          ctx.save()
-          ctx.translate(f.x, f.y)
-          ctx.rotate(f.spin)
-          ctx.globalAlpha = Math.min(1, f.alpha + 0.2)
-          ctx.fillStyle = f.color
-          const pw = f.r * 2.6 * Math.abs(Math.cos(f.spin * 1.7)) + 0.6
-          ctx.fillRect(-pw / 2, -f.r * 0.8, pw, f.r * 1.6)
-          ctx.restore()
+
+      if (kind === 'snow' || kind === 'confetti' || kind === 'petals') {
+        for (const f of parts) {
+          f.drift += 0.012 * dt
+          f.y += f.speed * dt
+          f.x += Math.sin(f.drift) * (kind === 'petals' ? 0.9 : 0.35) * dt
+          if (f.y > h + 10) Object.assign(f, newFaller(false))
+          if (kind === 'snow') {
+            ctx.beginPath()
+            ctx.arc(f.x, f.y, f.r * 0.75, 0, Math.PI * 2)
+            ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
+            ctx.fill()
+          } else if (kind === 'petals') {
+            f.spin += f.spinSpeed * dt
+            drawBlossom(f)
+          } else {
+            // 꽃가루: 납작한 직사각형이 돌면서(가로 폭이 cos로 줄었다 늘었다) 반짝이는 느낌
+            f.spin += f.spinSpeed * 2 * dt
+            ctx.save()
+            ctx.translate(f.x, f.y)
+            ctx.rotate(f.spin)
+            ctx.globalAlpha = Math.min(1, f.alpha + 0.2)
+            ctx.fillStyle = f.color
+            const pw = f.r * 1.9 * Math.abs(Math.cos(f.spin * 1.7)) + 0.6
+            ctx.fillRect(-pw / 2, -f.r * 0.6, pw, f.r * 1.2)
+            ctx.restore()
+          }
         }
+      } else if (kind === 'fireworks') {
+        // 1.1~2.2초마다 하나씩 (가끔 두 개)
+        if (t >= nextRocket) {
+          launch()
+          if (Math.random() < 0.25) launch()
+          nextRocket = t + rand(65, 130)
+        }
+        ctx.globalCompositeOperation = 'lighter' // 겹치는 빛이 더 밝게
+        parts = parts.filter((p) => {
+          if (p.type === 'rocket') {
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.vy += 0.09 * dt
+            ctx.fillStyle = p.color
+            ctx.globalAlpha = 0.9
+            ctx.fillRect(p.x - 1, p.y, 2, 7)
+            if (p.vy >= -1.2) {
+              burst(p.x, p.y, p.color)
+              return false
+            }
+            return true
+          }
+          p.x += p.vx * dt
+          p.y += p.vy * dt
+          p.vx *= 0.985
+          p.vy = p.vy * 0.985 + 0.035 * dt
+          p.life -= p.decay * dt
+          if (p.life <= 0) return false
+          ctx.globalAlpha = p.life
+          ctx.fillStyle = p.color
+          ctx.beginPath()
+          ctx.arc(p.x, p.y, 2, 0, Math.PI * 2)
+          ctx.fill()
+          return true
+        })
+        if (pending.length) {
+          parts = parts.concat(pending)
+          pending = []
+        }
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = 1
+      } else if (kind === 'sunrise') {
+        // 화면 아래 가운데에서 퍼지는 해 뜨는 빛 (6초 주기로 은은하게 숨쉬듯)
+        const pulse = 0.85 + 0.15 * Math.sin(t / 60)
+        const g = ctx.createRadialGradient(w / 2, h * 1.05, 0, w / 2, h * 1.05, Math.max(w, h) * 0.75)
+        g.addColorStop(0, `rgba(255,190,90,${0.42 * pulse})`)
+        g.addColorStop(0.25, `rgba(255,120,80,${0.22 * pulse})`)
+        g.addColorStop(0.55, `rgba(255,95,120,${0.08 * pulse})`)
+        g.addColorStop(1, 'rgba(255,95,120,0)')
+        ctx.fillStyle = g
+        ctx.fillRect(0, 0, w, h)
+        // 아래쪽에 살짝 보이는 해
+        const sun = ctx.createRadialGradient(w / 2, h + 30, 10, w / 2, h + 30, 120)
+        sun.addColorStop(0, 'rgba(255,236,170,0.95)')
+        sun.addColorStop(0.5, 'rgba(255,190,100,0.55)')
+        sun.addColorStop(1, 'rgba(255,170,90,0)')
+        ctx.fillStyle = sun
+        ctx.fillRect(w / 2 - 130, h - 100, 260, 140)
+        for (const m of parts) {
+          m.y -= m.speed * dt
+          m.drift += 0.01 * dt
+          m.x += Math.sin(m.drift) * 0.25 * dt
+          if (m.y < h * 0.15) Object.assign(m, newMote(false))
+          // 위로 갈수록 흐려짐
+          ctx.globalAlpha = Math.max(0, Math.min(1, (m.y / h - 0.15) * 1.4)) * m.life
+          ctx.fillStyle = '#ffd89a'
+          ctx.beginPath()
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        ctx.globalAlpha = 1
       }
       requestAnimationFrame(frame)
     }
