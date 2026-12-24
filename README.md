@@ -77,7 +77,7 @@
 - **색동·정미년(2027 양띠) 1/1~2월 말**: 육각 눈꽃이 내림 / **3/1~3/31**: 매화 꽃잎이 흩날림. 바 아래 색동 줄무늬, 로고 옆 🐑
 - 1분마다 날짜를 확인해서 페이지를 켜 둔 채 자정을 넘겨도 바로 바뀜. "동작 줄이기" 설정이면 화면 효과는 안 보임
 - 사이트가 `window.nebulaTheme.seasonalPalettes = { christmas: 'id', 'hanbok-winter': 'id' }` 를 주면 그 색 테마를 씌움 (로아: `christmas`, `hanbok-winter`·`hanbok-spring` → `hanbok`). 원래 고른 색 테마는 그대로 저장돼 있어서 기간이 끝나거나 끄면 돌아감
-- [테마] 창의 [켜기 / 끄기]. 끄기는 모든 사이트 공통, 시즌마다 따로 (쿠키 `nebula-season` = 끈 시즌 id → 크리스마스를 꺼도 색동·정미년은 켜짐)
+- [테마] 창의 **시즌 테마**에서 고름: `자동 (날짜)`(기본) / 시즌 하나(날짜와 상관없이 그 시즌) / `끄기`. 모든 사이트 공통 (쿠키 `nebula-seasonmode`)
 - `<html data-season="christmas|hanbok-winter|hanbok-spring">` 가 붙으니 사이트가 추가 장식을 할 수도 있음. 미리 보기: 주소 뒤에 `?season=hanbok-winter`
 - 기간·시즌 추가: `switcher.js` 의 `SEASONS`
 
