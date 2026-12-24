@@ -333,8 +333,108 @@
     save('palette', id)
     announce()
   }
+  // ── 시즌 테마 (크리스마스 등) ──
+  // 기간 안이면 자동으로 켜짐: 사이트가 시즌 색 테마를 주면(window.nebulaTheme.seasonalPalettes) 그걸 씌우고, 눈 내리는 효과 + 바 장식.
+  // 원래 고른 색 테마는 그대로 저장돼 있어서, 기간이 끝나거나 [끄기]를 누르면 원래대로 돌아감.
+  // 끄기는 모든 Nebula 사이트 공통 (쿠키 'nebula-season' = 'off'). 미리 보기: 주소 뒤에 ?season=christmas
+  const SEASONS = [{ id: 'christmas', label: '크리스마스', icon: '🎄', from: '12-20', to: '12-26' }]
+  const season = (() => {
+    const forced = new URLSearchParams(location.search).get('season')
+    if (forced) return SEASONS.find((s) => s.id === forced) || null
+    // 한국 시간 기준 오늘 "MM-DD" (sv-SE 형식 = YYYY-MM-DD)
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5)
+    return SEASONS.find((s) => today >= s.from && today <= s.to) || null
+  })()
+  function seasonOn() {
+    return !!season && loadShared('season') !== 'off'
+  }
+  function seasonalPalette() {
+    return season ? window.nebulaTheme?.seasonalPalettes?.[season.id] : undefined
+  }
+  function applySeason() {
+    const on = seasonOn()
+    if (on) html.dataset.season = season.id
+    else delete html.dataset.season
+    const sp = seasonalPalette()
+    if (sp) {
+      if (on) html.dataset.palette = sp
+      else if (html.dataset.palette === sp) {
+        // 원래 고른 색 테마로 되돌림
+        const saved = load('palette')
+        if (saved) html.dataset.palette = saved
+        else delete html.dataset.palette
+      }
+    }
+    document.getElementById('nebula-switcher')?.shadowRoot?.querySelector('.wrap')?.classList.toggle('season', on)
+    snow(on)
+  }
+  function setSeason(on) {
+    saveShared('season', on ? null : 'off')
+    applySeason()
+    announce()
+  }
+  // 눈 내리는 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
+  let snowCanvas = null
+  function snow(on) {
+    if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      snowCanvas?.remove()
+      snowCanvas = null
+      return
+    }
+    if (snowCanvas) return
+    const canvas = (snowCanvas = document.createElement('canvas'))
+    canvas.setAttribute('aria-hidden', 'true')
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482000'
+    document.body.appendChild(canvas)
+    const ctx = canvas.getContext('2d')
+    let w = 0
+    let h = 0
+    let flakes = []
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      w = innerWidth
+      h = innerHeight
+      canvas.width = w * dpr
+      canvas.height = h * dpr
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      // 화면 넓이에 맞춰 눈송이 수 (최대 110개)
+      const count = Math.min(110, Math.round(w / 14))
+      flakes = Array.from({ length: count }, () => newFlake(true))
+    }
+    function newFlake(anywhere) {
+      const r = 1 + Math.random() * 2.4 // 반지름: 큰 눈송이일수록 빠르고 진하게
+      return { x: Math.random() * w, y: anywhere ? Math.random() * h : -5, r, speed: 0.3 + r * 0.25, drift: Math.random() * Math.PI * 2, alpha: 0.35 + r * 0.17 }
+    }
+    let last = performance.now()
+    function frame(now) {
+      if (canvas !== snowCanvas) return // 꺼졌으면 멈춤
+      const dt = Math.min((now - last) / 16.7, 3) // 60fps 기준 1
+      last = now
+      ctx.clearRect(0, 0, w, h)
+      for (const f of flakes) {
+        f.drift += 0.012 * dt
+        f.y += f.speed * dt
+        f.x += Math.sin(f.drift) * 0.35 * dt
+        if (f.y > h + 5) Object.assign(f, newFlake(false))
+        ctx.beginPath()
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+        ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
+        ctx.fill()
+      }
+      requestAnimationFrame(frame)
+    }
+    resize()
+    addEventListener('resize', resize)
+    requestAnimationFrame(frame)
+  }
+  // 사이트 스크립트(window.nebulaTheme 설정)가 다 실행된 뒤에 적용
+  if (season) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applySeason)
+    else applySeason()
+  }
+
   function announce() {
-    window.dispatchEvent(new CustomEvent('nebula:theme', { detail: { mode: currentMode(), palette: currentPalette(), font: currentFont().id } }))
+    window.dispatchEvent(new CustomEvent('nebula:theme', { detail: { mode: currentMode(), palette: currentPalette(), font: currentFont().id, season: seasonOn() ? season.id : null } }))
   }
 
   function render(sites) {
@@ -374,6 +474,16 @@
           white-space: nowrap;
         }
         .brand img { width: 24px; height: 24px; display: block; }
+        /* 시즌(크리스마스) 장식: 바 아래 빨강·초록·금색 줄 + 로고 옆 아이콘 */
+        .brand .season-icon { display: none; font-size: 15px; margin-left: -2px; }
+        .wrap.season .brand .season-icon { display: inline; }
+        .wrap.season nav { position: relative; }
+        .wrap.season nav::after {
+          content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; pointer-events: none;
+          background: repeating-linear-gradient(90deg, #d23040 0 18px, #f4f1ea 18px 24px, #1f8a4c 24px 42px, #f4f1ea 42px 48px);
+        }
+        .season-row button.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--active); color: var(--fg); font-weight: 700; }
+        .season-note { margin: 0 0 4px; font-size: 12px; color: var(--muted); line-height: 1.5; }
         .brand { color: var(--fg); }
         .brand:hover { filter: brightness(1.12); }
         .site, .theme-btn {
@@ -422,7 +532,7 @@
       </style>
       <div class="wrap">
         <nav aria-label="Nebula 사이트">
-          <a class="brand" href="${hubUrl}" title="Nebula 사이트 모음"><img src="${logoUrl}" alt=""><span>Nebula</span></a>
+          <a class="brand" href="${hubUrl}" title="Nebula 사이트 모음"><img src="${logoUrl}" alt=""><span>Nebula</span><span class="season-icon">${season ? season.icon : ''}</span></a>
           ${sites
             .map((s) => {
               const current = s.id === currentId
@@ -437,7 +547,14 @@
           <button class="theme-btn" aria-expanded="false" title="테마 바꾸기"><span class="dot"></span><span class="label">테마</span></button>
         </nav>
         <div class="pop" hidden>
+          ${
+            season
+              ? `<h3>${season.icon} ${season.label} 테마 <small style="font-weight:400;color:var(--muted)">${season.to.replace('-', '/')}까지</small></h3>
+          <div class="modes season-row"><button data-season="on">켜기</button><button data-season="off">끄기</button></div>`
+              : ''
+          }
           <h3 class="palette-title">색 테마</h3>
+          <p class="season-note" hidden>${season ? season.label : ''} 테마를 쓰는 중이에요. 끄면 원래 고른 색 테마로 돌아가요.</p>
           <div class="swatches"></div>
           <h3>화면 모드</h3>
           <div class="modes">${MODES.map((m) => `<button data-mode="${m.id}">${m.label}</button>`).join('')}</div>
@@ -469,7 +586,12 @@
       // 색 테마 목록은 창을 열 때 읽음 (사이트가 window.nebulaTheme 을 늦게 정해도 괜찮게)
       const { palettes } = themeConfig()
       const palette = currentPalette()
-      paletteTitle.hidden = swatches.hidden = palettes.length === 0
+      root.querySelectorAll('.season-row button').forEach((b) => b.classList.toggle('on', (b.dataset.season === 'on') === seasonOn()))
+      // 시즌 색 테마가 씌워져 있으면 색 테마 목록 대신 안내 문구
+      const seasonCovers = seasonOn() && !!seasonalPalette()
+      paletteTitle.hidden = palettes.length === 0
+      swatches.hidden = palettes.length === 0 || seasonCovers
+      root.querySelector('.season-note').hidden = !seasonCovers
       swatches.innerHTML = palettes
         .map(
           (p) => `<button data-palette="${escapeHtml(p.id)}" class="${p.id === palette ? 'on' : ''}">
@@ -493,6 +615,10 @@
       const b = e.target.closest('button[data-font]')
       if (b) setFont(b.dataset.font), refresh()
     })
+    root.querySelector('.season-row')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-season]')
+      if (b) setSeason(b.dataset.season === 'on'), refresh()
+    })
     swatches.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-palette]')
       if (b) setPalette(b.dataset.palette), refresh()
@@ -506,6 +632,7 @@
     })
 
     document.body.prepend(host) // body 맨 앞(= 화면 맨 위)에 끼워 넣기
+    if (seasonOn()) root.querySelector('.wrap').classList.add('season')
   }
 
   function hostOf(url) {

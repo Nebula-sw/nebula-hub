@@ -72,6 +72,13 @@
 - 새로고침 깜빡임 방지: `<head>`에 저장값을 먼저 붙이는 짧은 스크립트를 넣으세요 (`public/index.html` 참고).
 - 사이트 CSS는 `:root[data-theme="light"] { ... }`와 `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { ... } }` 두 곳에 같은 라이트 색을 넣으면 됩니다.
 
+### 시즌 테마 (크리스마스 12/20~12/26, 한국 시간)
+- 기간 안이면 모든 사이트에 자동으로: 눈 내리는 효과(동작 줄이기 설정이면 안 보임), 바 아래 빨강·초록 줄, 로고 옆 🎄
+- 사이트가 `window.nebulaTheme.seasonalPalettes = { christmas: '테마 id' }` 를 주면 그 색 테마를 씌움 (로아: `christmas`). 원래 고른 색 테마는 그대로 저장돼 있어서 기간이 끝나거나 끄면 돌아감
+- [테마] 창의 [켜기 / 끄기]. 끄기는 모든 사이트 공통 (쿠키 `nebula-season`)
+- `<html data-season="christmas">` 가 붙으니 사이트가 추가 장식을 할 수도 있음. 미리 보기: 주소 뒤에 `?season=christmas`
+- 기간·시즌 추가: `switcher.js` 의 `SEASONS`
+
 ### 공용 알림창
 ```js
 await window.nebula.alert('이 공대에는 이미 승객이 있어요.')
