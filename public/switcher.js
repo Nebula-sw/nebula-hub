@@ -339,6 +339,8 @@
   // 끄기는 모든 Nebula 사이트 공통이고 시즌마다 따로 (쿠키 'nebula-season' = 끈 시즌 id → 크리스마스를 꺼도 신년은 켜짐)
   // 1분마다 날짜를 다시 확인해서, 페이지를 켜 둔 채 자정(한국 시간)을 넘겨도 새로고침 없이 바뀜
   // 미리 보기: 주소 뒤에 ?season=christmas / ?season=newyear
+  const HANBOK_STRIPE =
+    'repeating-linear-gradient(90deg, #d8323f 0 14px, #f4c430 14px 28px, #2e9b5a 28px 42px, #2f6fd1 42px 56px, #f08db4 56px 70px, #f6f2e8 70px 84px)'
   const SEASONS = [
     {
       id: 'christmas',
@@ -357,6 +359,26 @@
       to: '01-07',
       effect: 'fireworks', // 밤하늘에 불꽃이 올라가서 터짐
       stripe: 'linear-gradient(90deg, #f5c94a, #ff6b8b, #7cc8ff, #b48cff, #f5c94a)',
+    },
+    // 색동·정미년(2027 양띠): 겨울(1/8~2월 말)엔 눈꽃, 봄(3월)엔 매화 꽃잎. 색 테마·장식은 같음
+    // 바 아래 줄 = 색동 저고리 줄무늬 (빨강·노랑·초록·파랑·분홍·흰색)
+    {
+      id: 'hanbok-winter',
+      label: '색동·정미년',
+      icon: '🐑',
+      from: '01-08',
+      to: '02-29', // 평년엔 2/28이 마지막 날이라 그대로 2월 끝까지
+      effect: 'snowflakes', // 육각 눈꽃 결정이 천천히 돌며 내림
+      stripe: HANBOK_STRIPE,
+    },
+    {
+      id: 'hanbok-spring',
+      label: '색동·정미년',
+      icon: '🐑',
+      from: '03-01',
+      to: '03-31',
+      effect: 'petals', // 분홍·흰 매화 꽃잎이 흩날림
+      stripe: HANBOK_STRIPE,
     },
   ]
   const forcedSeason = new URLSearchParams(location.search).get('season')
@@ -414,8 +436,10 @@
   }
 
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
-  //   snow      = 하얀 눈송이가 흔들리며 내림 (크리스마스)
-  //   fireworks = 불꽃이 아래에서 올라가 터지고, 불티가 중력으로 떨어지며 사라짐 (신년)
+  //   snow       = 하얀 눈송이(동그란 점)가 흔들리며 내림 (크리스마스)
+  //   fireworks  = 불꽃이 아래에서 올라가 터지고, 불티가 중력으로 떨어지며 사라짐 (신년)
+  //   snowflakes = 육각 눈꽃 결정이 천천히 돌며 내림 (색동·정미년 겨울)
+  //   petals     = 분홍·흰 매화 꽃잎(다섯 잎)이 돌면서 흩날림 (색동·정미년 봄)
   let fxCanvas = null
   let fxKind = null
   function seasonEffect(kind) {
@@ -433,16 +457,71 @@
     const rand = (a, b) => a + Math.random() * (b - a)
     const pick = (list) => list[Math.floor(Math.random() * list.length)]
     const FIREWORK_COLORS = ['#ffd166', '#ff6b8b', '#7cc8ff', '#b48cff', '#7dffb0', '#ffffff']
+    const PETAL_COLORS = ['#ffc2d6', '#ffd9e6', '#ffe9f0', '#ffffff', '#f7a8c4']
+    const falling = kind === 'snow' || kind === 'snowflakes' || kind === 'petals' // 위에서 떨어지는 효과
     let w = 0
     let h = 0
     let parts = []
     let t = 0 // 흐른 시간 (프레임 단위)
     let nextRocket = 0
 
-    // 눈송이 하나
+    // 떨어지는 조각(눈송이·눈꽃·꽃잎) 하나
     function newFlake(anywhere) {
       const r = rand(1, 3.4) // 클수록 빠르고 진하게
-      return { x: Math.random() * w, y: anywhere ? Math.random() * h : -10, r, speed: 0.3 + r * 0.25, drift: Math.random() * Math.PI * 2, alpha: 0.35 + r * 0.17 }
+      return {
+        x: Math.random() * w,
+        y: anywhere ? Math.random() * h : -14,
+        r,
+        speed: kind === 'snow' ? 0.3 + r * 0.25 : 0.3 + r * 0.16,
+        drift: Math.random() * Math.PI * 2,
+        alpha: 0.35 + r * 0.17,
+        color: pick(PETAL_COLORS),
+        spin: Math.random() * Math.PI * 2,
+        spinSpeed: rand(-0.04, 0.04),
+      }
+    }
+    // 육각 눈꽃: 가지 6개 + 가지마다 작은 곁가지 2개
+    function drawSnowflake(f) {
+      const size = f.r * 2.6
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.1)
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = Math.max(0.8, f.r * 0.32)
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      for (let k = 0; k < 6; k++) {
+        ctx.rotate(Math.PI / 3)
+        ctx.moveTo(0, 0)
+        ctx.lineTo(0, -size)
+        ctx.moveTo(0, -size * 0.55)
+        ctx.lineTo(-size * 0.28, -size * 0.8)
+        ctx.moveTo(0, -size * 0.55)
+        ctx.lineTo(size * 0.28, -size * 0.8)
+      }
+      ctx.stroke()
+      ctx.restore()
+    }
+    // 매화 꽃잎: 다섯 잎 꽃 모양 + 노란 꽃술
+    function drawBlossom(f) {
+      const size = f.r * 1.5
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.15)
+      ctx.fillStyle = f.color
+      for (let k = 0; k < 5; k++) {
+        ctx.rotate((Math.PI * 2) / 5)
+        ctx.beginPath()
+        ctx.ellipse(0, -size, size * 0.62, size, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = '#f4c430'
+      ctx.beginPath()
+      ctx.arc(0, 0, size * 0.35, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
     }
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
@@ -451,8 +530,9 @@
       canvas.width = w * dpr
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      // 눈은 화면 넓이에 맞춰 개수 (최대 110개). 불꽃은 그때그때 쏨
-      parts = kind === 'snow' ? Array.from({ length: Math.min(110, Math.round(w / 14)) }, () => newFlake(true)) : []
+      // 떨어지는 효과는 화면 넓이에 맞춰 개수 (눈 최대 110개, 눈꽃 60개, 꽃잎 45개). 불꽃은 그때그때 쏨
+      const count = kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(60, Math.round(w / 22)) : Math.min(45, Math.round(w / 28))
+      parts = falling ? Array.from({ length: count }, () => newFlake(true)) : []
     }
     // 불꽃 하나 쏘기: 아래에서 올라가는 로켓
     function launch() {
@@ -476,16 +556,21 @@
       t += dt
       ctx.clearRect(0, 0, w, h)
 
-      if (kind === 'snow') {
+      if (falling) {
         for (const f of parts) {
           f.drift += 0.012 * dt
           f.y += f.speed * dt
-          f.x += Math.sin(f.drift) * 0.35 * dt
-          if (f.y > h + 10) Object.assign(f, newFlake(false))
-          ctx.beginPath()
-          ctx.arc(f.x, f.y, f.r * 0.75, 0, Math.PI * 2)
-          ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
-          ctx.fill()
+          f.x += Math.sin(f.drift) * (kind === 'petals' ? 0.9 : 0.35) * dt
+          f.spin += f.spinSpeed * dt
+          if (f.y > h + 14) Object.assign(f, newFlake(false))
+          if (kind === 'snowflakes') drawSnowflake(f)
+          else if (kind === 'petals') drawBlossom(f)
+          else {
+            ctx.beginPath()
+            ctx.arc(f.x, f.y, f.r * 0.75, 0, Math.PI * 2)
+            ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
+            ctx.fill()
+          }
         }
       } else if (kind === 'fireworks') {
         // 1.1~2.2초마다 하나씩 (가끔 두 개)

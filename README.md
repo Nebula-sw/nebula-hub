@@ -75,8 +75,9 @@
 ### 시즌 테마 (한국 시간 기준, 자동)
 - **크리스마스 12/20~12/31**: 눈 내리는 효과, 바 아래 빨강·흰색·초록 줄, 로고 옆 🎄
 - **신년 1/1~1/7**: 밤하늘에 불꽃놀이 효과, 바 아래 금색·분홍·하늘색 줄, 로고 옆 🎆
+- **색동·정미년(2027 양띠) 1/8~2월 말**: 육각 눈꽃이 내림 / **3/1~3/31**: 매화 꽃잎이 흩날림. 바 아래 색동 줄무늬, 로고 옆 🐑
 - 1분마다 날짜를 확인해서 페이지를 켜 둔 채 자정을 넘겨도 바로 바뀜. "동작 줄이기" 설정이면 화면 효과는 안 보임
-- 사이트가 `window.nebulaTheme.seasonalPalettes = { christmas: 'id', newyear: 'id' }` 를 주면 그 색 테마를 씌움 (로아: `christmas`, `newyear`). 원래 고른 색 테마는 그대로 저장돼 있어서 기간이 끝나거나 끄면 돌아감
+- 사이트가 `window.nebulaTheme.seasonalPalettes = { christmas: 'id', newyear: 'id' }` 를 주면 그 색 테마를 씌움 (로아: `christmas`, `newyear`, `hanbok-winter`·`hanbok-spring` → `hanbok`). 원래 고른 색 테마는 그대로 저장돼 있어서 기간이 끝나거나 끄면 돌아감
 - [테마] 창의 [켜기 / 끄기]. 끄기는 모든 사이트 공통, 시즌마다 따로 (쿠키 `nebula-season` = 끈 시즌 id → 크리스마스를 꺼도 신년은 켜짐)
 - `<html data-season="christmas|newyear">` 가 붙으니 사이트가 추가 장식을 할 수도 있음. 미리 보기: 주소 뒤에 `?season=newyear`
 - 기간·시즌 추가: `switcher.js` 의 `SEASONS`
