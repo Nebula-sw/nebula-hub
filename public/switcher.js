@@ -336,9 +336,8 @@
   // ── 시즌 테마 (크리스마스 → 색동·정미년) ──
   // 사이트가 시즌 색 테마를 주면(window.nebulaTheme.seasonalPalettes) 그걸 씌우고, 화면 효과 + 바 장식.
   // 원래 고른 색 테마는 그대로 저장돼 있어서, 시즌이 끝나거나 끄면 원래대로 돌아감.
-  // [테마] 창의 "시즌 테마"에서 고름 (모든 Nebula 사이트 공통, 쿠키 'nebula-seasonmode'):
-  //   자동(기본) = 날짜에 맞는 시즌 / 시즌 하나 고름 = 날짜와 상관없이 그 시즌 / 끄기 = 시즌 테마 안 씀
-  // 자동일 때는 1분마다 날짜를 다시 확인해서, 페이지를 켜 둔 채 자정(한국 시간)을 넘겨도 새로고침 없이 바뀜
+  // 날짜(한국 시간)에 맞춰 자동으로만 적용 (고르거나 끄는 버튼 없음)
+  // 1분마다 날짜를 다시 확인해서, 페이지를 켜 둔 채 자정을 넘겨도 새로고침 없이 바뀜
   // 주소 뒤에 ?season=christmas 처럼 붙이면 그 페이지에서만 그 시즌
   const HANBOK_STRIPE =
     'repeating-linear-gradient(90deg, #d8323f 0 14px, #f4c430 14px 28px, #2e9b5a 28px 42px, #2f6fd1 42px 56px, #f08db4 56px 70px, #f6f2e8 70px 84px)'
@@ -383,16 +382,8 @@
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
     return SEASONS.find((s) => today >= s.from && today <= s.to) || null
   }
-  /** 테마 창에서 고른 값: 'auto'(기본) / 'off' / 시즌 id */
-  function seasonMode() {
-    const m = loadShared('seasonmode')
-    return m === 'off' || SEASONS.some((s) => s.id === m) ? m : 'auto'
-  }
   function findSeason() {
     if (forcedSeason) return SEASONS.find((s) => s.id === forcedSeason) || null
-    const mode = seasonMode()
-    if (mode === 'off') return null
-    if (mode !== 'auto') return SEASONS.find((s) => s.id === mode)
     return dateSeason()
   }
   let season = findSeason()
@@ -418,13 +409,6 @@
     updateSeasonUI()
     seasonEffect(on ? season.effect : null)
   }
-  /** 테마 창에서 고름: 'auto' / 'off' / 시즌 id */
-  function setSeasonMode(mode) {
-    saveShared('seasonmode', mode === 'auto' ? null : mode)
-    season = findSeason()
-    applySeason()
-    announce()
-  }
   // 바의 시즌 장식(로고 옆 아이콘, 바 아래 줄)과 테마 창의 시즌 칸을 지금 시즌에 맞게
   function updateSeasonUI() {
     const root = document.getElementById('nebula-switcher')?.shadowRoot
@@ -433,15 +417,10 @@
     wrap.classList.toggle('season', seasonOn())
     if (season) wrap.style.setProperty('--season-stripe', season.stripe)
     root.querySelector('.season-icon').textContent = season ? season.icon : ''
-    // 테마 창: 고른 버튼 표시 + "자동"이 지금 날짜로 무슨 시즌인지 안내
-    const mode = forcedSeason ? season?.id : seasonMode()
-    root.querySelectorAll('.season-row button').forEach((b) => b.classList.toggle('on', b.dataset.seasonmode === mode))
-    const auto = dateSeason()
+    // 시즌 색 테마가 씌워져 있을 때 색 테마 칸에 보여줄 안내
     const md = (v) => v.split('-').map(Number).join('/') // '03-01' → '3/1'
-    root.querySelector('.season-auto').textContent = auto
-      ? `자동: 오늘은 ${auto.icon} ${seasonName(auto)} (${md(auto.from)}~${md(auto.to)})`
-      : '자동: 오늘은 시즌 테마 기간이 아니에요'
-    if (season) root.querySelector('.palette-note').textContent = `${seasonName(season)} 테마를 쓰는 중이에요. 끄면 원래 고른 색 테마로 돌아가요.`
+    if (season)
+      root.querySelector('.palette-note').textContent = `${season.icon} ${seasonName(season)} 테마 기간이에요 (${md(season.from)}~${md(season.to)}). 기간이 끝나면 원래 고른 색 테마로 돌아가요.`
   }
 
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
@@ -570,7 +549,7 @@
   // 사이트 스크립트(window.nebulaTheme 설정)가 다 실행된 뒤에 적용
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applySeason)
   else applySeason()
-  // 1분마다 날짜 확인 → 시즌이 바뀌었으면(예: 12/31 → 1/1 자정) 바로 적용 (자동일 때만 바뀜)
+  // 1분마다 날짜 확인 → 시즌이 바뀌었으면(예: 12/31 → 1/1 자정) 바로 적용
   setInterval(() => {
     const next = findSeason()
     if (next?.id !== season?.id) {
@@ -630,12 +609,7 @@
           content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; pointer-events: none;
           background: var(--season-stripe);
         }
-        .season-row button.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--active); color: var(--fg); font-weight: 700; }
         .season-note { margin: 0 0 4px; font-size: 12px; color: var(--muted); line-height: 1.5; }
-        .season-auto { margin: 6px 0 12px; }
-        /* 시즌 버튼은 2칸씩 (글자가 길어서) */
-        .season-grid { display: grid !important; grid-template-columns: 1fr 1fr; }
-        .season-grid button { white-space: nowrap; padding: 0 6px; }
         .brand { color: var(--fg); }
         .brand:hover { filter: brightness(1.12); }
         .site, .theme-btn {
@@ -699,13 +673,6 @@
           <button class="theme-btn" aria-expanded="false" title="테마 바꾸기"><span class="dot"></span><span class="label">테마</span></button>
         </nav>
         <div class="pop" hidden>
-          <h3>시즌 테마</h3>
-          <div class="modes season-row season-grid">
-            <button data-seasonmode="auto">자동 (날짜)</button>
-            ${SEASONS.map((s) => `<button data-seasonmode="${s.id}">${s.icon} ${escapeHtml(seasonName(s))}</button>`).join('')}
-            <button data-seasonmode="off">끄기</button>
-          </div>
-          <p class="season-note season-auto"></p>
           <h3 class="palette-title">색 테마</h3>
           <p class="season-note palette-note" hidden></p>
           <div class="swatches"></div>
@@ -767,10 +734,6 @@
     root.querySelector('.fonts').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-font]')
       if (b) setFont(b.dataset.font), refresh()
-    })
-    root.querySelector('.season-row').addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-seasonmode]')
-      if (b) setSeasonMode(b.dataset.seasonmode), refresh()
     })
     swatches.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-palette]')
