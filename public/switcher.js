@@ -439,8 +439,9 @@
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
     return SEASONS.find((s) => !s.draft && today >= s.from && today <= s.to) || null
   }
-  // ── 테마 미리 보기 (허용된 IP에서만 [테마] 창에 목록이 보임) ──
-  // 허용 여부는 로아 서버가 판단 (허용 IP는 서버 설정에만 있음, 이 공개 코드에는 없음)
+  // ── 테마 미리 보기 ([테마] 창에 모든 테마 목록. 아래 둘 중 하나면 보임) ──
+  //  1. 허용된 IP: 로아 서버가 판단 (허용 IP는 서버 설정에만 있음, 이 공개 코드에는 없음)
+  //  2. 사이트가 허락: window.nebulaTheme.canPreview() 가 true (로아 = '나는 누구'가 특정 사람일 때)
   // 고른 테마는 브라우저를 닫으면 사라지는 쿠키에 저장 → 모든 Nebula 사이트에서 같이 보이고, 브라우저를 닫으면 자동으로 원래대로
   const PREVIEW_CHECK_URL = 'https://loa.nebula.kim/api/theme-preview'
   function previewId() {
@@ -1048,11 +1049,12 @@
     const swatches = root.querySelector('.swatches')
     const paletteTitle = root.querySelector('.palette-title')
 
+    let ipPreviewOk = false
     // 미리 보기 허용 IP인지 서버에 물어봄 → 허용이면 목록을 보여줌 (실패하면 그냥 안 보임)
     fetch(PREVIEW_CHECK_URL, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((r) => {
-        if (r?.allowed) root.querySelector('.preview-sec').hidden = false
+        if (r?.allowed) (ipPreviewOk = true), (root.querySelector('.preview-sec').hidden = false)
       })
       .catch(() => {})
     root.querySelector('.preview-row').addEventListener('click', (e) => {
@@ -1072,6 +1074,9 @@
       const { palettes } = themeConfig()
       const palette = currentPalette()
       updateSeasonUI()
+      // 사이트가 미리 보기를 허락하면 목록 보이기 (창을 열 때마다 확인 → '나는 누구'를 바꾸면 바로 반영)
+      if (window.nebulaTheme?.canPreview?.() === true) root.querySelector('.preview-sec').hidden = false
+      else if (!ipPreviewOk) root.querySelector('.preview-sec').hidden = true
       // 시즌 색 테마가 씌워져 있으면 색 테마 목록 대신 안내 문구
       const seasonCovers = seasonOn() && !!seasonalPalette()
       paletteTitle.hidden = palettes.length === 0
