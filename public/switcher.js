@@ -407,14 +407,6 @@
       stripe: 'repeating-linear-gradient(90deg, #3f9b4f 0 18px, #8fd16a 18px 34px, #e3f5c8 34px 42px, #8fd16a 42px 58px)',
     },
     {
-      id: 'firefly',
-      label: '반딧불이',
-      icon: '✨',
-      draft: true,
-      effect: 'fireflies', // 노란·연두 빛 점이 떠다니며 깜빡임
-      stripe: 'repeating-linear-gradient(90deg, #1b2550 0 22px, #f5e663 22px 26px, #1b2550 26px 48px, #b8f06a 48px 52px)',
-    },
-    {
       id: 'rain',
       label: '장마',
       icon: '☔',
@@ -513,7 +505,6 @@
   //   waves      = 화면 아래쪽에 반투명 파도 3겹이 일렁이고, 작은 물방울이 위로 올라감 (여름 바다)
   //   lilac      = 보라·연보라 작은 네 잎 꽃이 흩날림 (라일락, 시안)
   //   leaves     = 연두 어린 잎사귀가 뒤집히듯 살랑이며 흩날림 (신록, 시안)
-  //   fireflies  = 노란·연두 빛 점이 천천히 떠다니며 깜빡임 (반딧불이, 시안)
   //   rain       = 가는 빗줄기가 비스듬히 내리고 바닥에 물결이 퍼짐 (장마, 시안)
   //   roses      = 빨강·분홍 둥근 장미 꽃잎이 흩날림 (장미, 시안)
   let fxCanvas = null
@@ -559,12 +550,12 @@
       }
     }
     let t = 0 // 파도 움직임용 시간
-    // 파도 3겹 (뒤 → 앞으로 갈수록 진하고 빠르게). 화면 아래 약 110px 안에서만 일렁임
+    // 파도 3겹 (뒤 → 앞으로 갈수록 진하고 빠르게). 화면 아래 약 60px 안에서만 일렁임 (처음 110px → 너무 높아서 절반으로)
     function drawWaves() {
       const layers = [
-        { base: 96, amp: 9, len: 340, speed: 0.008, color: 'rgba(46,196,214,0.10)' },
-        { base: 70, amp: 11, len: 260, speed: -0.012, color: 'rgba(14,127,184,0.13)' },
-        { base: 44, amp: 8, len: 200, speed: 0.018, color: 'rgba(155,232,224,0.16)' },
+        { base: 52, amp: 5, len: 340, speed: 0.008, color: 'rgba(46,196,214,0.10)' },
+        { base: 38, amp: 6, len: 260, speed: -0.012, color: 'rgba(14,127,184,0.13)' },
+        { base: 24, amp: 4, len: 200, speed: 0.018, color: 'rgba(155,232,224,0.16)' },
       ]
       for (const L of layers) {
         ctx.beginPath()
@@ -732,35 +723,6 @@
       ctx.fill()
       ctx.restore()
     }
-    // 반딧불이 하나: 화면 아무 데나 생겨서 천천히 떠다니며 깜빡임
-    function newFirefly() {
-      return {
-        x: Math.random() * w,
-        y: h * 0.25 + Math.random() * h * 0.75, // 주로 화면 아래쪽 3/4
-        dir: Math.random() * Math.PI * 2,
-        speed: rand(0.15, 0.45),
-        phase: Math.random() * Math.PI * 2,
-        blink: rand(0.02, 0.045),
-        r: rand(1.6, 2.8),
-        color: Math.random() < 0.6 ? '245,230,99' : '184,240,106', // 노랑 / 연두
-      }
-    }
-    function drawFirefly(f) {
-      const glow = Math.max(0, Math.sin(f.phase)) // 0~1, 꺼졌다 켜졌다
-      if (glow < 0.02) return
-      const R = f.r * 6
-      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R)
-      g.addColorStop(0, `rgba(${f.color},${0.55 * glow})`)
-      g.addColorStop(1, `rgba(${f.color},0)`)
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.arc(f.x, f.y, R, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = `rgba(255,255,220,${0.9 * glow})`
-      ctx.beginPath()
-      ctx.arc(f.x, f.y, f.r * 0.6, 0, Math.PI * 2)
-      ctx.fill()
-    }
     // 빗줄기 하나: 위에서 비스듬히 빠르게. 바닥 근처(화면 아래 0~60px)에 닿으면 물결 하나를 남김
     function newDrop(anywhere) {
       const len = rand(10, 22)
@@ -786,7 +748,6 @@
       const count =
         kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(42, Math.round((w / 22) * 0.7)) : Math.min(32, Math.round((w / 28) * 0.7))
       if (kind === 'waves') parts = Array.from({ length: Math.min(26, Math.round(w / 45)) }, () => newBubble(true))
-      else if (kind === 'fireflies') parts = Array.from({ length: Math.min(30, Math.round(w / 40)) }, newFirefly)
       else if (kind === 'rain') parts = Array.from({ length: Math.min(90, Math.round(w / 13)) }, () => newDrop(true))
       else parts = Array.from({ length: count }, () => newFlake(true))
     }
@@ -796,18 +757,6 @@
       const dt = Math.min((now - last) / 16.7, 3) // 60fps 기준 1
       last = now
       ctx.clearRect(0, 0, w, h)
-      if (kind === 'fireflies') {
-        for (const f of parts) {
-          f.dir += rand(-0.08, 0.08) * dt // 방향을 조금씩 바꾸며 이리저리
-          f.x += Math.cos(f.dir) * f.speed * dt
-          f.y += Math.sin(f.dir) * f.speed * dt - 0.05 * dt // 아주 살짝 위로
-          f.phase += f.blink * dt
-          if (f.x < -20 || f.x > w + 20 || f.y < -20 || f.y > h + 20) Object.assign(f, newFirefly())
-          drawFirefly(f)
-        }
-        requestAnimationFrame(frame)
-        return
-      }
       if (kind === 'rain') {
         ctx.lineCap = 'round'
         for (const f of parts) {
