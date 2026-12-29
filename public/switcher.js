@@ -338,7 +338,7 @@
     save('palette', id)
     announce()
   }
-  // ── 시즌 테마 (크리스마스 → 색동·정미년 → 벚꽃) ──
+  // ── 시즌 테마 (크리스마스 → 색동·정미년 → 벚꽃 → 여름 바다) ──
   // 사이트가 시즌 색 테마를 주면(window.nebulaTheme.seasonalPalettes) 그걸 씌우고, 화면 효과 + 바 장식.
   // 원래 고른 색 테마는 그대로 저장돼 있어서, 시즌이 끝나거나 끄면 원래대로 돌아감.
   // 날짜(한국 시간)에 맞춰 자동으로만 적용 (고르거나 끄는 버튼 없음)
@@ -377,6 +377,16 @@
       to: '04-15',
       effect: 'sakura',
       stripe: 'repeating-linear-gradient(90deg, #f4a3c0 0 20px, #ffd6e4 20px 36px, #fff4f8 36px 44px, #ffd6e4 44px 60px)',
+    },
+    // 여름 바다: 7/1~8/31, 화면 아래쪽에 반투명 파도가 일렁이고 물방울이 올라감. 바 아래 줄 = 바다색 물결
+    {
+      id: 'summer',
+      label: '여름 바다',
+      icon: '🌊',
+      from: '07-01',
+      to: '08-31',
+      effect: 'waves',
+      stripe: 'repeating-linear-gradient(90deg, #0e7fb8 0 18px, #2ec4d6 18px 34px, #9be8e0 34px 44px, #f2fbfb 44px 50px)',
     },
   ]
   const forcedSeason = new URLSearchParams(location.search).get('season')
@@ -433,6 +443,7 @@
   //   snowflakes = 육각 눈꽃 결정이 천천히 돌며 내림 (색동·정미년 겨울)
   //   petals     = 분홍·흰 매화 꽃(다섯 잎)이 돌면서 흩날림 (지금은 안 씀, 남겨 둠)
   //   sakura     = 끝이 살짝 파인 벚꽃잎 한 장씩, 뒤집히듯 팔랑이며 흩날림 (벚꽃)
+  //   waves      = 화면 아래쪽에 반투명 파도 3겹이 일렁이고, 작은 물방울이 위로 올라감 (여름 바다)
   let fxCanvas = null
   let fxKind = null
   function seasonEffect(kind) {
@@ -454,6 +465,51 @@
     let w = 0
     let h = 0
     let parts = []
+
+    // 물방울 하나 (여름): 아래에서 생겨서 흔들리며 올라가다가 사라짐
+    function newBubble(anywhere) {
+      return {
+        x: Math.random() * w,
+        y: anywhere ? h - Math.random() * h * 0.6 : h + 10,
+        r: rand(1.5, 4.5),
+        speed: rand(0.35, 0.9),
+        drift: Math.random() * Math.PI * 2,
+        alpha: rand(0.25, 0.55),
+      }
+    }
+    let t = 0 // 파도 움직임용 시간
+    // 파도 3겹 (뒤 → 앞으로 갈수록 진하고 빠르게). 화면 아래 약 110px 안에서만 일렁임
+    function drawWaves() {
+      const layers = [
+        { base: 96, amp: 9, len: 340, speed: 0.008, color: 'rgba(46,196,214,0.10)' },
+        { base: 70, amp: 11, len: 260, speed: -0.012, color: 'rgba(14,127,184,0.13)' },
+        { base: 44, amp: 8, len: 200, speed: 0.018, color: 'rgba(155,232,224,0.16)' },
+      ]
+      for (const L of layers) {
+        ctx.beginPath()
+        ctx.moveTo(0, h)
+        for (let x = 0; x <= w + 8; x += 8) {
+          const y = h - L.base + Math.sin(x / L.len * Math.PI * 2 + t * L.speed * 60) * L.amp + Math.sin(x / (L.len * 0.43) + t * L.speed * 35) * L.amp * 0.35
+          ctx.lineTo(x, y)
+        }
+        ctx.lineTo(w, h)
+        ctx.closePath()
+        ctx.fillStyle = L.color
+        ctx.fill()
+      }
+    }
+    function drawBubble(f) {
+      ctx.beginPath()
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2)
+      ctx.strokeStyle = `rgba(190,245,250,${f.alpha})`
+      ctx.lineWidth = 1
+      ctx.stroke()
+      // 반짝이는 점 (왼쪽 위)
+      ctx.beginPath()
+      ctx.arc(f.x - f.r * 0.35, f.y - f.r * 0.35, Math.max(0.6, f.r * 0.25), 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(255,255,255,${f.alpha})`
+      ctx.fill()
+    }
 
     // 떨어지는 조각(눈송이·눈꽃·꽃잎) 하나
     function newFlake(anywhere) {
@@ -543,7 +599,8 @@
       // 눈꽃·꽃잎은 처음(눈꽃 ÷22·최대 60, 꽃잎 ÷28·최대 45)보다 30% 적게
       const count =
         kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(42, Math.round((w / 22) * 0.7)) : Math.min(32, Math.round((w / 28) * 0.7))
-      parts = Array.from({ length: count }, () => newFlake(true))
+      if (kind === 'waves') parts = Array.from({ length: Math.min(26, Math.round(w / 45)) }, () => newBubble(true))
+      else parts = Array.from({ length: count }, () => newFlake(true))
     }
     let last = performance.now()
     function frame(now) {
@@ -551,6 +608,20 @@
       const dt = Math.min((now - last) / 16.7, 3) // 60fps 기준 1
       last = now
       ctx.clearRect(0, 0, w, h)
+      if (kind === 'waves') {
+        t += dt / 60
+        drawWaves()
+        for (const f of parts) {
+          f.drift += 0.03 * dt
+          f.y -= f.speed * dt
+          f.x += Math.sin(f.drift) * 0.3 * dt
+          if (f.y < h * 0.35) f.alpha -= 0.004 * dt // 위로 갈수록 흐려짐
+          if (f.alpha <= 0 || f.y < -10) Object.assign(f, newBubble(false))
+          drawBubble(f)
+        }
+        requestAnimationFrame(frame)
+        return
+      }
       for (const f of parts) {
         f.drift += 0.012 * dt
         f.y += f.speed * dt
