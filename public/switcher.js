@@ -338,7 +338,7 @@
     save('palette', id)
     announce()
   }
-  // ── 시즌 테마 (크리스마스 → 색동·정미년) ──
+  // ── 시즌 테마 (크리스마스 → 색동·정미년 → 벚꽃) ──
   // 사이트가 시즌 색 테마를 주면(window.nebulaTheme.seasonalPalettes) 그걸 씌우고, 화면 효과 + 바 장식.
   // 원래 고른 색 테마는 그대로 저장돼 있어서, 시즌이 끝나거나 끄면 원래대로 돌아감.
   // 날짜(한국 시간)에 맞춰 자동으로만 적용 (고르거나 끄는 버튼 없음)
@@ -356,7 +356,7 @@
       effect: 'snow', // 눈 내림
       stripe: 'repeating-linear-gradient(90deg, #d23040 0 18px, #f4f1ea 18px 24px, #1f8a4c 24px 42px, #f4f1ea 42px 48px)',
     },
-    // 색동·정미년(2027 양띠): 겨울(1/1~2월 말)엔 눈꽃, 봄(3월)엔 매화 꽃잎. 색 테마·장식은 같음
+    // 색동·정미년(2027 양띠): 1/1~2월 말, 눈꽃이 내림
     // 바 아래 줄 = 색동 저고리 줄무늬 (빨강·노랑·초록·파랑·분홍·흰색)
     {
       id: 'hanbok-winter',
@@ -368,15 +368,15 @@
       effect: 'snowflakes', // 육각 눈꽃 결정이 천천히 돌며 내림
       stripe: HANBOK_STRIPE,
     },
+    // 벚꽃: 3/1~4/15, 벚꽃잎이 팔랑이며 흩날림. 바 아래 줄 = 진분홍·연분홍·흰 벚꽃 줄무늬
     {
-      id: 'hanbok-spring',
-      label: '색동·정미년',
-      variant: '꽃잎',
-      icon: '🐑',
+      id: 'sakura',
+      label: '벚꽃',
+      icon: '🌸',
       from: '03-01',
-      to: '03-31',
-      effect: 'petals', // 분홍·흰 매화 꽃잎이 흩날림
-      stripe: HANBOK_STRIPE,
+      to: '04-15',
+      effect: 'sakura',
+      stripe: 'repeating-linear-gradient(90deg, #f4a3c0 0 20px, #ffd6e4 20px 36px, #fff4f8 36px 44px, #ffd6e4 44px 60px)',
     },
   ]
   const forcedSeason = new URLSearchParams(location.search).get('season')
@@ -431,7 +431,8 @@
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
   //   snow       = 하얀 눈송이(동그란 점)가 흔들리며 내림 (크리스마스)
   //   snowflakes = 육각 눈꽃 결정이 천천히 돌며 내림 (색동·정미년 겨울)
-  //   petals     = 분홍·흰 매화 꽃잎(다섯 잎)이 돌면서 흩날림 (색동·정미년 봄)
+  //   petals     = 분홍·흰 매화 꽃(다섯 잎)이 돌면서 흩날림 (지금은 안 씀, 남겨 둠)
+  //   sakura     = 끝이 살짝 파인 벚꽃잎 한 장씩, 뒤집히듯 팔랑이며 흩날림 (벚꽃)
   let fxCanvas = null
   let fxKind = null
   function seasonEffect(kind) {
@@ -449,6 +450,7 @@
     const rand = (a, b) => a + Math.random() * (b - a)
     const pick = (list) => list[Math.floor(Math.random() * list.length)]
     const PETAL_COLORS = ['#ffc2d6', '#ffd9e6', '#ffe9f0', '#ffffff', '#f7a8c4']
+    const SAKURA_COLORS = ['#ffb7cf', '#ffc9da', '#ffdbe7', '#ffeaf1', '#f9a3c1']
     let w = 0
     let h = 0
     let parts = []
@@ -463,7 +465,8 @@
         speed: kind === 'snow' ? 0.3 + r * 0.25 : 0.3 + r * 0.16,
         drift: Math.random() * Math.PI * 2,
         alpha: 0.35 + r * 0.17,
-        color: pick(PETAL_COLORS),
+        color: pick(kind === 'sakura' ? SAKURA_COLORS : PETAL_COLORS),
+        flip: Math.random() * Math.PI * 2, // 벚꽃잎이 뒤집히는 정도 (앞뒤로 팔랑)
         spin: Math.random() * Math.PI * 2,
         spinSpeed: rand(-0.04, 0.04),
       }
@@ -511,6 +514,24 @@
       ctx.fill()
       ctx.restore()
     }
+    // 벚꽃잎 한 장: 아래는 뾰족, 위 끝은 하트처럼 살짝 파임. 세로로 눌렸다 펴졌다 하면서 팔랑이는 느낌
+    function drawSakura(f) {
+      const size = f.r * 1.9
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(f.flip)))
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.2)
+      ctx.fillStyle = f.color
+      ctx.beginPath()
+      ctx.moveTo(0, size) // 아래 뾰족한 끝
+      ctx.bezierCurveTo(size * 0.95, size * 0.35, size * 0.75, -size * 0.85, size * 0.2, -size * 0.9)
+      ctx.lineTo(0, -size * 0.62) // 위쪽 파인 곳
+      ctx.lineTo(-size * 0.2, -size * 0.9)
+      ctx.bezierCurveTo(-size * 0.75, -size * 0.85, -size * 0.95, size * 0.35, 0, size)
+      ctx.fill()
+      ctx.restore()
+    }
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       w = innerWidth
@@ -518,7 +539,7 @@
       canvas.width = w * dpr
       canvas.height = h * dpr
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      // 화면 넓이에 맞춰 개수 (눈 최대 110개, 눈꽃 42개, 꽃잎 32개)
+      // 화면 넓이에 맞춰 개수 (눈 최대 110개, 눈꽃 42개, 꽃잎·벚꽃잎 32개)
       // 눈꽃·꽃잎은 처음(눈꽃 ÷22·최대 60, 꽃잎 ÷28·최대 45)보다 30% 적게
       const count =
         kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(42, Math.round((w / 22) * 0.7)) : Math.min(32, Math.round((w / 28) * 0.7))
@@ -533,11 +554,15 @@
       for (const f of parts) {
         f.drift += 0.012 * dt
         f.y += f.speed * dt
-        f.x += Math.sin(f.drift) * (kind === 'petals' ? 0.9 : 0.35) * dt
+        f.x += Math.sin(f.drift) * (kind === 'petals' || kind === 'sakura' ? 0.9 : 0.35) * dt
+        if (kind === 'sakura') f.x += 0.25 * dt // 벚꽃잎은 바람에 살짝 오른쪽으로
+        if (f.x > w + 14) f.x = -14 // 오른쪽으로 나가면 왼쪽에서 다시
         f.spin += f.spinSpeed * dt
+        f.flip += 0.03 * dt
         if (f.y > h + 14) Object.assign(f, newFlake(false))
         if (kind === 'snowflakes') drawSnowflake(f)
         else if (kind === 'petals') drawBlossom(f)
+        else if (kind === 'sakura') drawSakura(f)
         else {
           ctx.beginPath()
           ctx.arc(f.x, f.y, f.r * 0.75, 0, Math.PI * 2)
