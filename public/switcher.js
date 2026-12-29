@@ -388,8 +388,9 @@
       effect: 'waves',
       stripe: 'repeating-linear-gradient(90deg, #0e7fb8 0 18px, #2ec4d6 18px 34px, #9be8e0 34px 44px, #f2fbfb 44px 50px)',
     },
-    // ── 시안 (draft: 날짜가 없어서 자동으로는 안 나옴. 미리 보기 목록에서만 볼 수 있음) ──
-    // 기간을 정하면 draft 를 지우고 from/to 를 넣으면 그대로 자동 적용됨
+    // ── 주간 테마 (draft: 날짜가 없음) ──
+    // 위 시즌 기간이 아닐 때 매주(수요일 오전 6시, 로아 주간 초기화 기준) 이 중 하나가 랜덤으로 나옴 (아래 weeklySeason)
+    // 특정 기간에 고정하려면 draft 를 지우고 from/to 를 넣으면 됨
     {
       id: 'lilac',
       label: '라일락',
@@ -427,9 +428,40 @@
   /** 시즌 이름 표시: "색동·정미년 (눈꽃)" */
   const seasonName = (s) => (s.variant ? `${s.label} (${s.variant})` : s.label)
   /** 날짜(한국 시간)로 정해지는 시즌 */
-  function dateSeason() {
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
-    return SEASONS.find((s) => !s.draft && today >= s.from && today <= s.to) || null
+  // at = 기준 시각(밀리초). 안 넘기면 지금. 미리 보기 캘린더에서 고른 날은 그날 낮 12시(한국 시간)
+  function dateSeason(at = Date.now()) {
+    const today = new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
+    return SEASONS.find((s) => !s.draft && today >= s.from && today <= s.to) || weeklySeason(at)
+  }
+  /**
+   * 시즌 기간이 아닐 때의 "이번 주 테마": 주간 테마(draft) 중 하나
+   *  - 주 = 수요일 오전 6시(한국 시간)부터 다음 수요일 6시 전까지 (로아 주간 초기화와 같음)
+   *  - 테마 수(n)만큼의 주를 한 묶음으로 무작위로 섞음 → n주 동안 모든 테마가 한 번씩, 같은 테마가 두 주 연속은 안 나옴
+   *  - 주 번호로 섞는 순서가 정해져서 누가 언제 열어도 그 주에는 같은 테마 (새로고침해도 그대로)
+   */
+  function weeklySeason(at = Date.now()) {
+    const pool = SEASONS.filter((s) => s.draft)
+    if (pool.length === 0) return null
+    const EPOCH = Date.UTC(2026, 11, 29, 21) // 2026-12-30(수) 오전 6시 한국 시간 = 전날 21시 UTC
+    const week = Math.floor((at - EPOCH) / (7 * 24 * 3600 * 1000))
+    const n = pool.length
+    const block = Math.floor(week / n)
+    const order = (b) => {
+      // 묶음 번호로 정해지는 난수 (같은 b면 항상 같은 순서)
+      let x = (b * 2654435761 + 12345) >>> 0
+      const next = () => ((x = (Math.imul(x ^ (x >>> 15), 2246822507) + 0x9e3779b9) >>> 0) / 4294967296)
+      const list = pool.map((_, i) => i)
+      for (let i = n - 1; i > 0; i--) {
+        const j = Math.floor(next() * (i + 1))
+        ;[list[i], list[j]] = [list[j], list[i]]
+      }
+      return list
+    }
+    const list = order(block)
+    // 묶음이 바뀌는 주에 지난주와 같은 테마가 오면 앞의 둘을 바꿈
+    const prevLast = order(block - 1)[n - 1]
+    if (n > 1 && list[0] === prevLast) [list[0], list[1]] = [list[1], list[0]]
+    return pool[list[((week % n) + n) % n]]
   }
   // ── 테마 미리 보기 ([테마] 창에 모든 테마 목록. 아래 둘 중 하나면 보임) ──
   //  1. 허용된 IP: 로아 서버가 판단 (허용 IP는 서버 설정에만 있음, 이 공개 코드에는 없음)
@@ -448,9 +480,16 @@
     applySeason()
     announce()
   }
+  /** 미리 보기 캘린더 값 'date:2027-03-25' → 그날 낮 12시(한국 시간) 시각. 아니면 null */
+  function previewDate() {
+    const m = /^date:(\d{4}-\d{2}-\d{2})$/.exec(previewId() || '')
+    return m ? Date.parse(`${m[1]}T12:00:00+09:00`) : null
+  }
   function findSeason() {
     if (forcedSeason) return SEASONS.find((s) => s.id === forcedSeason) || null
     const preview = previewId()
+    const at = previewDate()
+    if (at != null) return dateSeason(at)
     if (preview) return SEASONS.find((s) => s.id === preview) || dateSeason()
     return dateSeason()
   }
@@ -487,14 +526,27 @@
     root.querySelector('.season-icon').textContent = season ? season.icon : ''
     // 시즌 색 테마가 씌워져 있을 때 색 테마 칸에 보여줄 안내
     const md = (v) => v.split('-').map(Number).join('/') // '03-01' → '3/1'
-    const previewing = !forcedSeason && previewId() && season?.id === previewId()
+    const pickedDate = !forcedSeason && previewDate() != null
+    const previewing = pickedDate || (!forcedSeason && previewId() && season?.id === previewId())
     if (season)
-      root.querySelector('.palette-note').textContent = previewing || season.draft
+      root.querySelector('.palette-note').textContent = pickedDate
+        ? `${previewId().slice(5).replace(/-/g, '.')}에 보일 ${season.icon} ${seasonName(season)} 테마를 미리 보는 중이에요.`
+        : previewing
         ? `${season.icon} ${seasonName(season)} 테마를 미리 보는 중이에요.`
+        : season.draft
+        ? `${season.icon} 이번 주 테마는 ${seasonName(season)}이에요. 매주 수요일 오전 6시에 바뀌어요.`
         : `${season.icon} ${seasonName(season)} 테마 기간이에요 (${md(season.from)}~${md(season.to)}). 기간이 끝나면 원래 고른 색 테마로 돌아가요.`
     // 미리 보기 목록: 지금 보고 있는 버튼 표시
-    const now = previewing ? season.id : 'auto'
+    const now = pickedDate ? 'date' : previewing ? season.id : 'auto'
     root.querySelectorAll('.preview-row button').forEach((b) => b.classList.toggle('on', b.dataset.preview === now))
+    // 캘린더: 고른 날짜 표시 + 그날 테마 이름
+    const dateInput = root.querySelector('.preview-date')
+    if (dateInput) {
+      dateInput.value = pickedDate ? previewId().slice(5) : ''
+      root.querySelector('.preview-date-result').textContent = pickedDate
+        ? `→ ${season ? `${season.icon} ${seasonName(season)}` : '시즌 테마 없음 (원래 색 테마)'}`
+        : '날짜를 고르면 그날 테마로 바뀌어요'
+    }
   }
 
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
@@ -894,10 +946,13 @@
         }
         .season-note { margin: 0 0 4px; font-size: 12px; color: var(--muted); line-height: 1.5; }
         /* 테마 미리 보기 목록: 2칸씩, 아래에 기간(작게) */
+        .preview-sec { margin-bottom: 14px; }
         .preview-sec h3 small { font-weight: 400; }
         .preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 6px; }
         .preview-row button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; white-space: nowrap; }
         .preview-row button small { font-size: 10.5px; color: var(--muted); }
+        .preview-cal { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; font-size: 12.5px; }
+        .preview-date { flex: 1; min-width: 0; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--fg); font: inherit; color-scheme: dark; }
         .preview-row button.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--active); font-weight: 700; }
         .brand { color: var(--fg); }
         .brand:hover { filter: brightness(1.12); }
@@ -975,11 +1030,13 @@
             <div class="preview-row">
               <button data-preview="auto">📅 자동 (날짜대로)</button>
               ${SEASONS.map((s) => {
-                const when = s.draft ? '시안' : `${s.from.split('-').map(Number).join('/')}~${s.to.split('-').map(Number).join('/')}`
+                const when = s.draft ? '주간 테마' : `${s.from.split('-').map(Number).join('/')}~${s.to.split('-').map(Number).join('/')}`
                 return `<button data-preview="${s.id}">${s.icon} ${escapeHtml(seasonName(s))}<small>${when}</small></button>`
               }).join('')}
             </div>
-            <p class="season-note">고른 테마는 브라우저를 닫으면 원래대로 돌아가요.</p>
+            <label class="preview-cal">📆 날짜로 보기 <input type="date" class="preview-date" min="2026-01-01" max="2030-12-31"></label>
+            <p class="season-note preview-date-result"></p>
+            <p class="season-note">고른 테마는 브라우저를 닫거나 [자동]을 누르면 원래대로 돌아가요.</p>
           </div>
           <h3>글꼴</h3>
           <div class="fonts">${FONTS.map(
@@ -1006,6 +1063,11 @@
         if (r?.allowed) (ipPreviewOk = true), (root.querySelector('.preview-sec').hidden = false)
       })
       .catch(() => {})
+    // 캘린더에서 날짜를 고르면 그날 보여야 하는 테마로 (지우면 자동)
+    root.querySelector('.preview-date').addEventListener('change', (e) => {
+      setPreview(e.target.value ? `date:${e.target.value}` : null)
+      refresh()
+    })
     root.querySelector('.preview-row').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-preview]')
       if (b) setPreview(b.dataset.preview === 'auto' ? null : b.dataset.preview), refresh()
