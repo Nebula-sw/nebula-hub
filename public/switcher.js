@@ -424,12 +424,38 @@
       stripe: 'repeating-linear-gradient(90deg, #b3123a 0 18px, #ef4a6a 18px 34px, #ffd0d8 34px 42px, #2f7d46 42px 50px)',
     },
   ]
+  // ── 서버 시각 ── 시즌·주간 테마는 기기 시계가 아니라 서버(Cloudflare) 시각으로 계산
+  // 기기 시계가 틀려 있어도 모두가 같은 순간(예: 수요일 오전 6시)에 바뀌도록, 서버 시각 - 기기 시각 차이를 기억해서 씀
+  // 서버에 못 물어보면(오프라인 등) 기기 시계 그대로. 날짜는 원래도 한국 시간대(Asia/Seoul)로 계산 → 기기 시간대와 상관없음
+  let clockOffset = 0
+  const serverNow = () => Date.now() + clockOffset
+  // 로아 서버에 한 번 물어봄 (미리 보기 허용 여부도 같은 응답에 있음 → 아래 [테마] 창에서 그대로 씀)
+  const serverInfo = (() => {
+    const sent = Date.now()
+    return fetch('https://loa.nebula.kim/api/theme-preview', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((r) => {
+        if (r && typeof r.now === 'number') {
+          // 오가는 데 걸린 시간의 절반만큼 보정 (응답은 그 사이 어딘가에서 만들어짐)
+          const got = Date.now()
+          clockOffset = r.now + (got - sent) / 2 - got
+          const next = findSeason()
+          if (next?.id !== season?.id) {
+            season = next
+            // 페이지가 아직 다 안 그려졌으면 아래 DOMContentLoaded 의 applySeason 이 새 값으로 적용함
+            if (document.readyState !== 'loading') applySeason(), announce()
+          }
+        }
+        return r
+      })
+      .catch(() => null)
+  })()
   const forcedSeason = new URLSearchParams(location.search).get('season')
   /** 시즌 이름 표시: "색동·정미년 (눈꽃)" */
   const seasonName = (s) => (s.variant ? `${s.label} (${s.variant})` : s.label)
   /** 날짜(한국 시간)로 정해지는 시즌 */
   // at = 기준 시각(밀리초). 안 넘기면 지금. 미리 보기 캘린더에서 고른 날은 그날 낮 12시(한국 시간)
-  function dateSeason(at = Date.now()) {
+  function dateSeason(at = serverNow()) {
     const today = new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
     return SEASONS.find((s) => !s.draft && today >= s.from && today <= s.to) || weeklySeason(at)
   }
@@ -439,7 +465,7 @@
    *  - 테마 수(n)만큼의 주를 한 묶음으로 무작위로 섞음 → n주 동안 모든 테마가 한 번씩, 같은 테마가 두 주 연속은 안 나옴
    *  - 주 번호로 섞는 순서가 정해져서 누가 언제 열어도 그 주에는 같은 테마 (새로고침해도 그대로)
    */
-  function weeklySeason(at = Date.now()) {
+  function weeklySeason(at = serverNow()) {
     const pool = SEASONS.filter((s) => s.draft)
     if (pool.length === 0) return null
     const EPOCH = Date.UTC(2026, 11, 29, 21) // 2026-12-30(수) 오전 6시 한국 시간 = 전날 21시 UTC
@@ -467,7 +493,6 @@
   //  1. 허용된 IP: 로아 서버가 판단 (허용 IP는 서버 설정에만 있음, 이 공개 코드에는 없음)
   //  2. 사이트가 허락: window.nebulaTheme.canPreview() 가 true (로아 = '나는 누구'가 특정 사람일 때)
   // 고른 테마는 브라우저를 닫으면 사라지는 쿠키에 저장 → 모든 Nebula 사이트에서 같이 보이고, 브라우저를 닫으면 자동으로 원래대로
-  const PREVIEW_CHECK_URL = 'https://loa.nebula.kim/api/theme-preview'
   function previewId() {
     const m = document.cookie.match(/(?:^|; )nebula-preview=([^;]*)/)
     return m ? decodeURIComponent(m[1]) : null
@@ -1057,12 +1082,9 @@
 
     let ipPreviewOk = false
     // 미리 보기 허용 IP인지 서버에 물어봄 → 허용이면 목록을 보여줌 (실패하면 그냥 안 보임)
-    fetch(PREVIEW_CHECK_URL, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((r) => {
+    serverInfo.then((r) => {
         if (r?.allowed) (ipPreviewOk = true), (root.querySelector('.preview-sec').hidden = false)
       })
-      .catch(() => {})
     // 캘린더에서 날짜를 고르면 그날 보여야 하는 테마로 (지우면 자동)
     root.querySelector('.preview-date').addEventListener('change', (e) => {
       setPreview(e.target.value ? `date:${e.target.value}` : null)
