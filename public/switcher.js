@@ -251,8 +251,13 @@
   document.head.appendChild(fontStyle)
   // 스크립트가 실행되자마자 저장된 글꼴(없으면 기본) 적용. 글꼴·화면 모드는 모든 Nebula 사이트 공통 (아래 loadShared)
   applyFont(loadShared('font'))
+  // ★ 당분간 다크 모드 고정 (모든 Nebula 사이트). true 인 동안은 항상 다크 + [테마] 창의 "화면 모드" 칸을 숨김.
+  //   각자 저장해 둔 라이트/다크/시스템 설정은 지우지 않고 그대로 둠 → false 로 바꾸면 원래 설정대로 돌아감
+  //   (되돌릴 때는 각 사이트 index.html <head>의 '다크 고정' 줄도 같이 원래대로)
+  const DARK_ONLY = true
+  if (DARK_ONLY) html.dataset.theme = 'dark'
   // 화면 모드도 다른 사이트에서 바꾼 값이 있으면 맞춤 (사이트 <head>의 깜빡임 방지 스크립트가 다음부터 읽도록 이 사이트 저장소에도 복사)
-  {
+  else {
     const shared = loadShared('theme')
     const mine = html.dataset.theme || null
     if (shared !== mine) {
@@ -676,8 +681,10 @@
           <h3 class="palette-title">색 테마</h3>
           <p class="season-note palette-note" hidden></p>
           <div class="swatches"></div>
-          <h3>화면 모드</h3>
-          <div class="modes">${MODES.map((m) => `<button data-mode="${m.id}">${m.label}</button>`).join('')}</div>
+          <div class="mode-sec"${DARK_ONLY ? ' hidden' : ''}>
+            <h3>화면 모드</h3>
+            <div class="modes">${MODES.map((m) => `<button data-mode="${m.id}">${m.label}</button>`).join('')}</div>
+          </div>
           <h3>글꼴</h3>
           <div class="fonts">${FONTS.map(
             (f) => `<button data-font="${f.id}" style="font-family:${
