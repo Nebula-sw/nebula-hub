@@ -388,6 +388,48 @@
       effect: 'waves',
       stripe: 'repeating-linear-gradient(90deg, #0e7fb8 0 18px, #2ec4d6 18px 34px, #9be8e0 34px 44px, #f2fbfb 44px 50px)',
     },
+    // ── 시안 (draft: 날짜가 없어서 자동으로는 안 나옴. 미리 보기 목록에서만 볼 수 있음) ──
+    // 기간을 정하면 draft 를 지우고 from/to 를 넣으면 그대로 자동 적용됨
+    {
+      id: 'lilac',
+      label: '라일락',
+      icon: '💜',
+      draft: true,
+      effect: 'lilac', // 보라·연보라 작은 네 잎 꽃이 흩날림
+      stripe: 'repeating-linear-gradient(90deg, #8b5cf6 0 18px, #c4a7f7 18px 34px, #efe6fd 34px 42px, #c4a7f7 42px 58px)',
+    },
+    {
+      id: 'leaf',
+      label: '신록',
+      icon: '🌿',
+      draft: true,
+      effect: 'leaves', // 연두 어린 잎사귀가 살랑이며 흩날림
+      stripe: 'repeating-linear-gradient(90deg, #3f9b4f 0 18px, #8fd16a 18px 34px, #e3f5c8 34px 42px, #8fd16a 42px 58px)',
+    },
+    {
+      id: 'firefly',
+      label: '반딧불이',
+      icon: '✨',
+      draft: true,
+      effect: 'fireflies', // 노란·연두 빛 점이 떠다니며 깜빡임
+      stripe: 'repeating-linear-gradient(90deg, #1b2550 0 22px, #f5e663 22px 26px, #1b2550 26px 48px, #b8f06a 48px 52px)',
+    },
+    {
+      id: 'rain',
+      label: '장마',
+      icon: '☔',
+      draft: true,
+      effect: 'rain', // 가는 빗줄기가 비스듬히 내리고 바닥에 물결이 퍼짐
+      stripe: 'repeating-linear-gradient(90deg, #3d5a80 0 18px, #8fb3d9 18px 30px, #dbe7f3 30px 36px, #8fb3d9 36px 48px)',
+    },
+    {
+      id: 'rose',
+      label: '장미',
+      icon: '🌹',
+      draft: true,
+      effect: 'roses', // 빨강·분홍 장미 꽃잎이 흩날림
+      stripe: 'repeating-linear-gradient(90deg, #b3123a 0 18px, #ef4a6a 18px 34px, #ffd0d8 34px 42px, #2f7d46 42px 50px)',
+    },
   ]
   const forcedSeason = new URLSearchParams(location.search).get('season')
   /** 시즌 이름 표시: "색동·정미년 (눈꽃)" */
@@ -395,10 +437,28 @@
   /** 날짜(한국 시간)로 정해지는 시즌 */
   function dateSeason() {
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(5) // "MM-DD"
-    return SEASONS.find((s) => today >= s.from && today <= s.to) || null
+    return SEASONS.find((s) => !s.draft && today >= s.from && today <= s.to) || null
+  }
+  // ── 테마 미리 보기 (허용된 IP에서만 [테마] 창에 목록이 보임) ──
+  // 허용 여부는 로아 서버가 판단 (허용 IP는 서버 설정에만 있음, 이 공개 코드에는 없음)
+  // 고른 테마는 브라우저를 닫으면 사라지는 쿠키에 저장 → 모든 Nebula 사이트에서 같이 보이고, 브라우저를 닫으면 자동으로 원래대로
+  const PREVIEW_CHECK_URL = 'https://loa.nebula.kim/api/theme-preview'
+  function previewId() {
+    const m = document.cookie.match(/(?:^|; )nebula-preview=([^;]*)/)
+    return m ? decodeURIComponent(m[1]) : null
+  }
+  function setPreview(id) {
+    const domain = SHARED_DOMAIN ? `; domain=${SHARED_DOMAIN}` : ''
+    // max-age 없음 = 브라우저를 닫으면 지워지는 쿠키. 지울 때는 max-age=0
+    document.cookie = `nebula-preview=${id ? encodeURIComponent(id) : ''}; path=/; SameSite=Lax${domain}${id ? '' : '; max-age=0'}`
+    season = findSeason()
+    applySeason()
+    announce()
   }
   function findSeason() {
     if (forcedSeason) return SEASONS.find((s) => s.id === forcedSeason) || null
+    const preview = previewId()
+    if (preview) return SEASONS.find((s) => s.id === preview) || dateSeason()
     return dateSeason()
   }
   let season = findSeason()
@@ -434,8 +494,14 @@
     root.querySelector('.season-icon').textContent = season ? season.icon : ''
     // 시즌 색 테마가 씌워져 있을 때 색 테마 칸에 보여줄 안내
     const md = (v) => v.split('-').map(Number).join('/') // '03-01' → '3/1'
+    const previewing = !forcedSeason && previewId() && season?.id === previewId()
     if (season)
-      root.querySelector('.palette-note').textContent = `${season.icon} ${seasonName(season)} 테마 기간이에요 (${md(season.from)}~${md(season.to)}). 기간이 끝나면 원래 고른 색 테마로 돌아가요.`
+      root.querySelector('.palette-note').textContent = previewing || season.draft
+        ? `${season.icon} ${seasonName(season)} 테마를 미리 보는 중이에요.`
+        : `${season.icon} ${seasonName(season)} 테마 기간이에요 (${md(season.from)}~${md(season.to)}). 기간이 끝나면 원래 고른 색 테마로 돌아가요.`
+    // 미리 보기 목록: 지금 보고 있는 버튼 표시
+    const now = previewing ? season.id : 'auto'
+    root.querySelectorAll('.preview-row button').forEach((b) => b.classList.toggle('on', b.dataset.preview === now))
   }
 
   // 화면 효과: 화면 전체를 덮는 투명 캔버스 (클릭은 통과). "동작 줄이기" 설정이면 안 그림
@@ -444,6 +510,11 @@
   //   petals     = 분홍·흰 매화 꽃(다섯 잎)이 돌면서 흩날림 (지금은 안 씀, 남겨 둠)
   //   sakura     = 끝이 살짝 파인 벚꽃잎 한 장씩, 뒤집히듯 팔랑이며 흩날림 (벚꽃)
   //   waves      = 화면 아래쪽에 반투명 파도 3겹이 일렁이고, 작은 물방울이 위로 올라감 (여름 바다)
+  //   lilac      = 보라·연보라 작은 네 잎 꽃이 흩날림 (라일락, 시안)
+  //   leaves     = 연두 어린 잎사귀가 뒤집히듯 살랑이며 흩날림 (신록, 시안)
+  //   fireflies  = 노란·연두 빛 점이 천천히 떠다니며 깜빡임 (반딧불이, 시안)
+  //   rain       = 가는 빗줄기가 비스듬히 내리고 바닥에 물결이 퍼짐 (장마, 시안)
+  //   roses      = 빨강·분홍 둥근 장미 꽃잎이 흩날림 (장미, 시안)
   let fxCanvas = null
   let fxKind = null
   function seasonEffect(kind) {
@@ -462,6 +533,15 @@
     const pick = (list) => list[Math.floor(Math.random() * list.length)]
     const PETAL_COLORS = ['#ffc2d6', '#ffd9e6', '#ffe9f0', '#ffffff', '#f7a8c4']
     const SAKURA_COLORS = ['#ffb7cf', '#ffc9da', '#ffdbe7', '#ffeaf1', '#f9a3c1']
+    // 효과별 색 목록 (없으면 매화 색)
+    const COLORS = {
+      sakura: SAKURA_COLORS,
+      lilac: ['#c9a7f5', '#b48ef0', '#dcc6fa', '#ece1fd', '#a57ae6'],
+      leaves: ['#9ad16b', '#7cc35a', '#b7e08a', '#5fae4a', '#c9ea9c'],
+      roses: ['#e0384f', '#f05a6e', '#c92a44', '#ff8fa0', '#d61f45'],
+    }
+    // 바람에 살짝 오른쪽으로 흘러가는 효과들
+    const WINDY = ['sakura', 'lilac', 'leaves', 'roses']
     let w = 0
     let h = 0
     let parts = []
@@ -521,7 +601,7 @@
         speed: kind === 'snow' ? 0.3 + r * 0.25 : 0.3 + r * 0.16,
         drift: Math.random() * Math.PI * 2,
         alpha: 0.35 + r * 0.17,
-        color: pick(kind === 'sakura' ? SAKURA_COLORS : PETAL_COLORS),
+        color: pick(COLORS[kind] || PETAL_COLORS),
         flip: Math.random() * Math.PI * 2, // 벚꽃잎이 뒤집히는 정도 (앞뒤로 팔랑)
         spin: Math.random() * Math.PI * 2,
         spinSpeed: rand(-0.04, 0.04),
@@ -588,6 +668,111 @@
       ctx.fill()
       ctx.restore()
     }
+    // 라일락: 작은 네 잎 꽃 + 가운데 흰 점
+    function drawLilac(f) {
+      const size = f.r * 1.15
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.2)
+      ctx.fillStyle = f.color
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(Math.PI / 2)
+        ctx.beginPath()
+        ctx.ellipse(0, -size * 0.75, size * 0.55, size * 0.8, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = '#fbf7ff'
+      ctx.beginPath()
+      ctx.arc(0, 0, size * 0.28, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    // 잎사귀: 양끝이 뾰족한 잎 + 가운데 잎맥. 뒤집히듯 팔랑
+    function drawLeaf(f) {
+      const size = f.r * 2.2
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.scale(0.35 + 0.65 * Math.abs(Math.cos(f.flip)), 1)
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.2)
+      ctx.fillStyle = f.color
+      ctx.beginPath()
+      ctx.moveTo(0, -size)
+      ctx.quadraticCurveTo(size * 0.7, 0, 0, size)
+      ctx.quadraticCurveTo(-size * 0.7, 0, 0, -size)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(40,90,30,0.45)'
+      ctx.lineWidth = Math.max(0.5, f.r * 0.18)
+      ctx.beginPath()
+      ctx.moveTo(0, -size * 0.85)
+      ctx.lineTo(0, size * 1.15) // 아래로 조금 튀어나온 꼭지
+      ctx.stroke()
+      ctx.restore()
+    }
+    // 장미 꽃잎: 위가 둥글고 아래가 좁은 꽃잎. 뒤집히듯 팔랑
+    function drawRose(f) {
+      const size = f.r * 2
+      ctx.save()
+      ctx.translate(f.x, f.y)
+      ctx.rotate(f.spin)
+      ctx.scale(1, 0.4 + 0.6 * Math.abs(Math.cos(f.flip)))
+      ctx.globalAlpha = Math.min(1, f.alpha + 0.25)
+      ctx.fillStyle = f.color
+      ctx.beginPath()
+      ctx.moveTo(0, size * 0.9)
+      ctx.bezierCurveTo(size * 1.1, size * 0.5, size * 0.9, -size * 0.95, 0, -size * 0.8)
+      ctx.bezierCurveTo(-size * 0.9, -size * 0.95, -size * 1.1, size * 0.5, 0, size * 0.9)
+      ctx.fill()
+      // 꽃잎 안쪽 살짝 밝은 결
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'
+      ctx.beginPath()
+      ctx.ellipse(-size * 0.2, -size * 0.25, size * 0.25, size * 0.45, -0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    // 반딧불이 하나: 화면 아무 데나 생겨서 천천히 떠다니며 깜빡임
+    function newFirefly() {
+      return {
+        x: Math.random() * w,
+        y: h * 0.25 + Math.random() * h * 0.75, // 주로 화면 아래쪽 3/4
+        dir: Math.random() * Math.PI * 2,
+        speed: rand(0.15, 0.45),
+        phase: Math.random() * Math.PI * 2,
+        blink: rand(0.02, 0.045),
+        r: rand(1.6, 2.8),
+        color: Math.random() < 0.6 ? '245,230,99' : '184,240,106', // 노랑 / 연두
+      }
+    }
+    function drawFirefly(f) {
+      const glow = Math.max(0, Math.sin(f.phase)) // 0~1, 꺼졌다 켜졌다
+      if (glow < 0.02) return
+      const R = f.r * 6
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R)
+      g.addColorStop(0, `rgba(${f.color},${0.55 * glow})`)
+      g.addColorStop(1, `rgba(${f.color},0)`)
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(f.x, f.y, R, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = `rgba(255,255,220,${0.9 * glow})`
+      ctx.beginPath()
+      ctx.arc(f.x, f.y, f.r * 0.6, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    // 빗줄기 하나: 위에서 비스듬히 빠르게. 바닥 근처(화면 아래 0~60px)에 닿으면 물결 하나를 남김
+    function newDrop(anywhere) {
+      const len = rand(10, 22)
+      return {
+        x: Math.random() * (w + 80) - 40,
+        y: anywhere ? Math.random() * h : -len,
+        len,
+        speed: len * 0.55 + rand(3, 5),
+        floor: h - Math.random() * 60,
+        alpha: rand(0.18, 0.4),
+      }
+    }
+    let ripples = [] // 비 물결 { x, y, r, alpha }
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       w = innerWidth
@@ -600,6 +785,8 @@
       const count =
         kind === 'snow' ? Math.min(110, Math.round(w / 14)) : kind === 'snowflakes' ? Math.min(42, Math.round((w / 22) * 0.7)) : Math.min(32, Math.round((w / 28) * 0.7))
       if (kind === 'waves') parts = Array.from({ length: Math.min(26, Math.round(w / 45)) }, () => newBubble(true))
+      else if (kind === 'fireflies') parts = Array.from({ length: Math.min(30, Math.round(w / 40)) }, newFirefly)
+      else if (kind === 'rain') parts = Array.from({ length: Math.min(90, Math.round(w / 13)) }, () => newDrop(true))
       else parts = Array.from({ length: count }, () => newFlake(true))
     }
     let last = performance.now()
@@ -608,6 +795,48 @@
       const dt = Math.min((now - last) / 16.7, 3) // 60fps 기준 1
       last = now
       ctx.clearRect(0, 0, w, h)
+      if (kind === 'fireflies') {
+        for (const f of parts) {
+          f.dir += rand(-0.08, 0.08) * dt // 방향을 조금씩 바꾸며 이리저리
+          f.x += Math.cos(f.dir) * f.speed * dt
+          f.y += Math.sin(f.dir) * f.speed * dt - 0.05 * dt // 아주 살짝 위로
+          f.phase += f.blink * dt
+          if (f.x < -20 || f.x > w + 20 || f.y < -20 || f.y > h + 20) Object.assign(f, newFirefly())
+          drawFirefly(f)
+        }
+        requestAnimationFrame(frame)
+        return
+      }
+      if (kind === 'rain') {
+        ctx.lineCap = 'round'
+        for (const f of parts) {
+          f.y += f.speed * dt
+          f.x -= f.speed * 0.22 * dt // 바람에 비스듬히 (왼쪽 아래로)
+          if (f.y >= f.floor) {
+            if (ripples.length < 40) ripples.push({ x: f.x, y: f.floor, r: 1, alpha: 0.35 })
+            Object.assign(f, newDrop(false))
+            continue
+          }
+          ctx.strokeStyle = `rgba(175,205,240,${f.alpha})`
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(f.x, f.y)
+          ctx.lineTo(f.x + f.len * 0.22, f.y - f.len)
+          ctx.stroke()
+        }
+        for (const p of ripples) {
+          p.r += 0.45 * dt
+          p.alpha -= 0.012 * dt
+          if (p.alpha <= 0) continue
+          ctx.strokeStyle = `rgba(175,205,240,${p.alpha})`
+          ctx.beginPath()
+          ctx.ellipse(p.x, p.y, p.r, p.r * 0.32, 0, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        ripples = ripples.filter((p) => p.alpha > 0)
+        requestAnimationFrame(frame)
+        return
+      }
       if (kind === 'waves') {
         t += dt / 60
         drawWaves()
@@ -625,8 +854,8 @@
       for (const f of parts) {
         f.drift += 0.012 * dt
         f.y += f.speed * dt
-        f.x += Math.sin(f.drift) * (kind === 'petals' || kind === 'sakura' ? 0.9 : 0.35) * dt
-        if (kind === 'sakura') f.x += 0.25 * dt // 벚꽃잎은 바람에 살짝 오른쪽으로
+        f.x += Math.sin(f.drift) * (kind === 'petals' || WINDY.includes(kind) ? 0.9 : 0.35) * dt
+        if (WINDY.includes(kind)) f.x += 0.25 * dt // 꽃잎·잎사귀는 바람에 살짝 오른쪽으로
         if (f.x > w + 14) f.x = -14 // 오른쪽으로 나가면 왼쪽에서 다시
         f.spin += f.spinSpeed * dt
         f.flip += 0.03 * dt
@@ -634,6 +863,9 @@
         if (kind === 'snowflakes') drawSnowflake(f)
         else if (kind === 'petals') drawBlossom(f)
         else if (kind === 'sakura') drawSakura(f)
+        else if (kind === 'lilac') drawLilac(f)
+        else if (kind === 'leaves') drawLeaf(f)
+        else if (kind === 'roses') drawRose(f)
         else {
           ctx.beginPath()
           ctx.arc(f.x, f.y, f.r * 0.75, 0, Math.PI * 2)
@@ -711,6 +943,12 @@
           background: var(--season-stripe);
         }
         .season-note { margin: 0 0 4px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+        /* 테마 미리 보기 목록: 2칸씩, 아래에 기간(작게) */
+        .preview-sec h3 small { font-weight: 400; }
+        .preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 6px; }
+        .preview-row button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; white-space: nowrap; }
+        .preview-row button small { font-size: 10.5px; color: var(--muted); }
+        .preview-row button.on { box-shadow: inset 0 0 0 2px var(--accent); background: var(--active); font-weight: 700; }
         .brand { color: var(--fg); }
         .brand:hover { filter: brightness(1.12); }
         .site, .theme-btn {
@@ -730,6 +968,7 @@
           position: absolute; top: calc(100% + 6px); right: 12px; width: 264px; box-sizing: border-box;
           padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border);
           box-shadow: 0 12px 32px rgba(0, 0, 0, .28);
+          max-height: calc(100vh - 70px); overflow-y: auto; /* 미리 보기 목록까지 길어지면 창 안에서 스크롤 */
         }
         [hidden] { display: none !important; }
         .pop h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -781,6 +1020,17 @@
             <h3>화면 모드</h3>
             <div class="modes">${MODES.map((m) => `<button data-mode="${m.id}">${m.label}</button>`).join('')}</div>
           </div>
+          <div class="preview-sec" hidden>
+            <h3>테마 미리 보기 <small>(나만 보임)</small></h3>
+            <div class="preview-row">
+              <button data-preview="auto">📅 자동 (날짜대로)</button>
+              ${SEASONS.map((s) => {
+                const when = s.draft ? '시안' : `${s.from.split('-').map(Number).join('/')}~${s.to.split('-').map(Number).join('/')}`
+                return `<button data-preview="${s.id}">${s.icon} ${escapeHtml(seasonName(s))}<small>${when}</small></button>`
+              }).join('')}
+            </div>
+            <p class="season-note">고른 테마는 브라우저를 닫으면 원래대로 돌아가요.</p>
+          </div>
           <h3>글꼴</h3>
           <div class="fonts">${FONTS.map(
             (f) => `<button data-font="${f.id}" style="font-family:${
@@ -797,6 +1047,18 @@
     const pop = root.querySelector('.pop')
     const swatches = root.querySelector('.swatches')
     const paletteTitle = root.querySelector('.palette-title')
+
+    // 미리 보기 허용 IP인지 서버에 물어봄 → 허용이면 목록을 보여줌 (실패하면 그냥 안 보임)
+    fetch(PREVIEW_CHECK_URL, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((r) => {
+        if (r?.allowed) root.querySelector('.preview-sec').hidden = false
+      })
+      .catch(() => {})
+    root.querySelector('.preview-row').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-preview]')
+      if (b) setPreview(b.dataset.preview === 'auto' ? null : b.dataset.preview), refresh()
+    })
 
     // 창 안의 선택 표시를 지금 값으로 다시 그림
     function refresh() {
